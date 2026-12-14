@@ -1,0 +1,5 @@
+# raw recordings the loops were cut from (not loaded by the game)
+assets/audio/source/
+# dev screenshots from serve.mjs
+shots/
+node_modules/

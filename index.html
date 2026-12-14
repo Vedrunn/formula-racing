@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formula Racing</title>
+<style>
+  @font-face{font-family:"Montserrat";font-weight:800;src:url("assets/fonts/montserrat-800-cyrillic.woff2") format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;}
+  @font-face{font-family:"Montserrat";font-weight:800;src:url("assets/fonts/montserrat-800-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+  @font-face{font-family:"Fira Sans Extra Condensed";font-weight:800;src:url("assets/fonts/fira-sans-extra-condensed-800-cyrillic.woff2") format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;}
+  @font-face{font-family:"Fira Sans Extra Condensed";font-weight:800;src:url("assets/fonts/fira-sans-extra-condensed-800-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+
+  :root{
+    color-scheme: dark;
+    --paddy:#16181d; --cream:#F4F4F2; --gold:#FFD23F; --leaf:#38D96B; --ink:#06070a; --hot:#E10600;
+    --font:"Fira Sans Extra Condensed",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--ink);overflow:hidden;font-family:var(--font);font-weight:800;color:var(--cream);user-select:none}
+  #gl,#fx{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #fx{pointer-events:none}
+  #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(5,7,5,.6) 100%)}
+  #flash{position:fixed;inset:0;pointer-events:none;background:#FFF1CF;opacity:0}
+
+  /* HUD */
+  #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
+  body.driving #hud{opacity:1}
+  #tl{position:absolute;left:28px;top:22px;line-height:1.05}
+  #tl .t{font-size:26px;letter-spacing:.04em}
+  #tl .t i{font-style:normal;color:var(--gold)}
+  #tl small{display:block;margin-top:8px;font-size:15px;letter-spacing:.12em;color:rgba(243,238,226,.62);text-transform:uppercase}
+  #tr{position:absolute;right:28px;top:22px;text-align:right;font-size:22px;letter-spacing:.1em;line-height:1.3}
+  #tr span{color:var(--gold);font-size:30px}
+  #bottom{position:absolute;left:0;right:0;bottom:26px;display:flex;flex-direction:column;align-items:center;gap:6px}
+  #lights{display:flex;gap:7px;margin-bottom:6px}
+  #lights b{width:26px;height:9px;border-radius:2px;background:rgba(243,238,226,.14)}
+  #lights b.on.g{background:var(--leaf)}
+  #lights b.on.y{background:var(--gold)}
+  #lights b.on.r{background:var(--hot)}
+  #lights.flash b{background:var(--cream)}
+  #row{display:flex;align-items:flex-end;gap:22px}
+  #gear{font-size:64px;line-height:.85;color:var(--gold);width:54px;text-align:center}
+  #spd{font-size:112px;line-height:.82;letter-spacing:-.01em;min-width:210px;text-align:center;text-shadow:0 2px 0 rgba(5,7,5,.35)}
+  .fieldOnly{display:none}
+  body.field .fieldOnly{display:block}
+  #minimap{position:absolute;left:28px;bottom:26px;width:372px;height:152px}
+  #tyres{position:absolute;left:28px;bottom:26px;font-size:20px;letter-spacing:.14em;line-height:1.2}
+  #tyres b{font-size:34px;font-weight:800;color:var(--leaf)}
+  #tyres.warn b{color:var(--gold)} #tyres.bad b{color:var(--hot)}
+  #tyreBar{width:190px;height:8px;margin-top:6px;background:rgba(243,238,226,.14);border-radius:2px;overflow:hidden}
+  #tyreBar i{display:block;height:100%;width:100%;background:var(--leaf);transform-origin:left;transition:background .3s}
+  #tyres.warn #tyreBar i{background:var(--gold)} #tyres.bad #tyreBar i{background:var(--hot)}
+  body.racing #tl small,body.racing #tr .coneRow{display:none}
+  #tyres small{display:block;font-size:12px;letter-spacing:.2em;color:rgba(243,238,226,.55);margin-top:4px}
+  body.field #tyres{display:none}
+  #gear.pulse{animation:gp .3s ease-out}
+  @keyframes gp{0%{transform:scale(1.4);color:var(--cream)}100%{transform:none}}
+  #unit{font-size:22px;letter-spacing:.2em;color:rgba(243,238,226,.7);width:54px;padding-bottom:4px}
+  #toast{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:46px;letter-spacing:.08em;color:var(--gold);opacity:0;transition:opacity .25s;white-space:nowrap}
+  #toast.show{opacity:1}
+
+  /* garage */
+  #garage{position:fixed;inset:0;display:none;pointer-events:none}
+  body.garage #garage{display:block}
+  body.garage #menu,body.garage #hud{opacity:0;pointer-events:none}
+  #gStage{position:absolute;inset:0;pointer-events:auto;cursor:grab;touch-action:none}
+  #gStage:active{cursor:grabbing}
+  #gPanel{position:absolute;left:0;top:0;bottom:0;width:min(440px,100vw);display:flex;flex-direction:column;pointer-events:auto;background:linear-gradient(90deg,rgba(5,7,5,.92) 0%,rgba(5,7,5,.86) 82%,rgba(5,7,5,.0) 100%);padding:26px 40px 22px 28px;overflow:hidden}
+  #gPanel h2{margin:0;font-size:40px;line-height:.9;letter-spacing:.01em}
+  #gPanel h2 em{font-style:normal;color:var(--gold)}
+  #gTabs{display:flex;gap:6px;margin:14px 0 10px}
+  #gTabs button,.chip,.pm,#gDone,#gView button,#openGarage,#openField{font:inherit;font-weight:800;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.18);cursor:pointer;letter-spacing:.14em;text-transform:uppercase}
+  #gTabs button{flex:1;padding:9px 0 7px;font-size:17px}
+  #gTabs button.on,.chip.on,#gView button.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+  #gTabs button:hover:not(.on),.chip:hover:not(.on),.pm:hover:not(:disabled),#gView button:hover:not(.on){background:rgba(243,238,226,.18)}
+  #gBody{flex:1;overflow-y:auto;overflow-x:hidden;padding-right:6px;scrollbar-width:thin}
+  .hide{display:none}
+  .dim{color:rgba(243,238,226,.55)}
+  .pool{font-size:22px;letter-spacing:.12em;margin-bottom:2px}
+  .pool b{color:var(--leaf);font-size:34px;font-weight:800}
+  .pool.zero b{color:var(--gold)}
+  .srow{margin:8px 0 12px}
+  .shead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .sname{font-size:21px;letter-spacing:.14em}
+  .sval{font-size:16px;letter-spacing:.1em;color:var(--gold);text-transform:uppercase;white-space:nowrap}
+  .sub{font-size:13px;letter-spacing:.18em;text-transform:uppercase;margin-top:3px}
+  .sctl{display:flex;align-items:center;gap:8px;margin-top:5px}
+  .pm{width:34px;height:30px;font-size:22px;line-height:1;padding:0}
+  .pm:disabled{opacity:.3;cursor:default}
+  .segs{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+  .segs i{height:20px;background:rgba(243,238,226,.13);cursor:pointer}
+  .segs i.on{background:linear-gradient(180deg,var(--leaf),#7d9f1c)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;align-items:center}
+  .lbl{width:100%;font-size:14px;letter-spacing:.24em;color:var(--gold)}
+  .chip{padding:7px 12px 5px;font-size:15px}
+  .chip.team{display:flex;align-items:center;gap:8px;padding:5px 10px 4px 5px;font-size:14px}
+  .chip .sw{display:block;width:30px;height:18px}
+  .chip.wide{width:100%;margin-top:14px;padding:9px 0 7px;font-size:16px}
+  .vlist{display:flex;flex-direction:column;gap:5px;margin:8px 0 4px}
+  .vopt{display:block;width:100%;text-align:left;padding:8px 12px 6px;font:inherit;font-weight:800;font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.18);cursor:pointer}
+  .vopt small{display:block;margin-top:2px;font-size:12px;letter-spacing:.05em;text-transform:none;color:rgba(243,238,226,.55);font-weight:700}
+  .vopt.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}.vopt.on small{color:rgba(12,18,10,.7)}
+  .vopt:hover:not(.on){background:rgba(243,238,226,.18)}
+  .crow{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .crow .sname{flex:1}
+  .crow .code{font-size:14px;letter-spacing:.1em;width:72px}
+  .crow input[type=color]{width:54px;height:32px;padding:0;border:1px solid rgba(243,238,226,.3);background:none;cursor:pointer}
+  .crow input.num{width:54px;height:32px;text-align:center;font:inherit;font-weight:800;font-size:22px;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.3)}
+  .note{font-size:14px;letter-spacing:.06em;color:rgba(243,238,226,.5);line-height:1.25;margin:14px 0 0;font-weight:800}
+  #gFoot{display:flex;align-items:center;gap:10px;margin-top:12px}
+  #gDone{flex:1;padding:11px 0 9px;font-size:22px;background:var(--gold);color:var(--ink);border-color:var(--gold)}
+  #gDone:hover{background:var(--leaf)}
+  #gView{position:absolute;left:50%;bottom:26px;display:flex;gap:6px;pointer-events:auto;transform:translateX(-8%)}
+  #gView button{padding:8px 16px 6px;font-size:16px}
+  #gHint{position:absolute;right:28px;top:22px;font-size:15px;letter-spacing:.14em;color:rgba(243,238,226,.6);text-transform:uppercase}
+  #menu .btns{display:flex;gap:10px;margin:0 0 14px;flex-wrap:wrap}
+  #openGarage,#openField{display:block;padding:9px 18px 7px;font-size:20px;width:max-content;background:rgba(243,238,226,.1)}
+  #openField{background:rgba(56,217,107,.18);border-color:var(--leaf)}
+
+  /* start overlay */
+  #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 9vh 7vw;background:linear-gradient(90deg,rgba(5,7,5,.78) 0%,rgba(5,7,5,.35) 45%,transparent 70%);transition:opacity .5s;cursor:pointer}
+  body.driving #menu{opacity:0;pointer-events:none}
+  #menu .k{font-size:18px;letter-spacing:.24em;color:var(--gold);text-transform:uppercase}
+  #menu h1{margin:6px 0 4px;font-size:clamp(56px,9vw,128px);line-height:.88;letter-spacing:-.005em}
+  #menu h1 em{font-style:normal;color:var(--gold)}
+  #menu p{margin:0 0 22px;font-size:22px;letter-spacing:.06em;color:rgba(243,238,226,.78);max-width:34ch;font-weight:800}
+  #menu .keys{display:grid;grid-template-columns:auto auto;gap:6px 18px;font-size:19px;letter-spacing:.1em;text-transform:uppercase;color:rgba(243,238,226,.82);width:max-content;margin-bottom:26px}
+  #menu .keys b{color:var(--gold);font-weight:800}
+  #menu .go{font-size:26px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink);background:var(--gold);padding:12px 22px 10px;width:max-content;animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{50%{background:var(--leaf)}}
+  /* loading screen: plain HTML + CSS so it paints before any script runs. The bar fill, shimmer and drifting stripes are compositor animations (transform), so they keep moving
+     while the main thread is busy building the world. The same title as the menu, so the hand-over is seamless. */
+  #loading{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 9vh 7vw;overflow:hidden;color:var(--cream);
+    background:radial-gradient(120% 90% at 80% 6%,#1a2a11 0%,#0b140a 46%,var(--ink) 100%);transition:opacity .7s ease}
+  #loading.gone{opacity:0;pointer-events:none}
+  #loading .ld-sweep{position:absolute;inset:-10% -10%;background:repeating-linear-gradient(115deg,transparent 0 46px,rgba(226,207,147,.04) 46px 48px);animation:ldDrift 14s linear infinite;will-change:transform}
+  @keyframes ldDrift{to{transform:translate3d(96px,0,0)}}
+  #loading .ld-in{position:relative}
+  #loading .ld-k{font-size:18px;letter-spacing:.24em;color:var(--gold);text-transform:uppercase}
+  #loading .ld-title{margin:6px 0 0;font-size:clamp(56px,9vw,128px);line-height:.88;letter-spacing:-.005em}
+  #loading .ld-title em{font-style:normal;color:var(--gold)}
+  #loading .ld-circuit{margin-top:14px;font-size:20px;letter-spacing:.2em;color:var(--leaf);text-transform:uppercase;min-height:1.2em}
+  #loading .ld-bar{position:relative;width:min(560px,72vw);height:6px;margin:22px 0 14px;background:rgba(243,238,226,.14);overflow:hidden}
+  #ldFill{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,var(--gold),var(--leaf));transition:transform .5s cubic-bezier(.22,.8,.3,1);will-change:transform}
+  #loading .ld-bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:28%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:ldShim 1.4s ease-in-out infinite;will-change:transform}
+  @keyframes ldShim{from{transform:translateX(-110%)}to{transform:translateX(430%)}}
+  #loading .ld-row{display:flex;align-items:baseline;gap:18px}
+  #ldPct{font-size:46px;letter-spacing:.04em;color:var(--gold);min-width:2.6ch;font-variant-numeric:tabular-nums}
+  #ldLabel{font-size:20px;letter-spacing:.2em;text-transform:uppercase;color:rgba(243,238,226,.82)}
+  #ldTip{margin-top:26px;max-width:60ch;min-height:2.4em;font-size:17px;letter-spacing:.07em;line-height:1.25;color:rgba(243,238,226,.55);text-transform:uppercase}
+  #loading.err #ldLabel{color:var(--hot)}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="fx"></canvas>
+<div id="vig"></div>
+<div id="flash"></div>
+
+<div id="hud">
+  <div id="tl">
+    <div class="t">FORMULA <i>RACING</i></div>
+    <small>W S throttle brake &nbsp; A D steer &nbsp; Space handbrake &nbsp; C camera &nbsp; P pause &nbsp; F open field &nbsp; T circuits &nbsp; E engine sound &nbsp; G garage &nbsp; M mute &nbsp; - + volume &nbsp; Q quality &nbsp; R reset / recover</small>
+  </div>
+  <div id="tr"><div><span id="lapLbl">LAP</span> <span id="lapT">0:00.0</span></div><div><span id="bestLbl">BEST</span> <span id="best">-</span></div><div>TOP <span id="top">0</span> KM/H</div><div class="coneRow"><span id="coneLbl">CONES</span> <span id="cones">0</span> / <span id="coneMax">0</span></div><div class="fieldOnly">COINS <span id="coins">0</span> / <span id="coinMax">0</span></div></div>
+  <div id="toast"></div>
+  <canvas id="minimap" class="fieldOnly" width="372" height="152"></canvas>
+  <div id="tyres">TYRES <b id="tyreV">100</b>%<div id="tyreBar"><i id="tyreI"></i></div><small id="tyreS">PIT LANE ON THE RIGHT OF THE START STRAIGHT</small></div>
+  <div id="bottom">
+    <div id="lights"></div>
+    <div id="row"><div id="gear">N</div><div id="spd">0</div><div id="unit">KM/H</div></div>
+  </div>
+</div>
+
+<div id="menu">
+  <div class="k">Formula racing / build 13</div>
+  <h1>Race<br><em>day.</em></h1>
+  <p>Up to nine rivals, five red lights, one chequered flag. Or practise alone first.</p>
+  <div class="keys">
+    <b>W / S</b><span>Throttle, brake, reverse</span>
+    <b>A / D</b><span>Steer</span>
+    <b>Space</b><span>Handbrake, slide it</span>
+    <b>C</b><span>Camera</span>
+    <b>P</b><span>Pause</span>
+    <b>R</b><span>Recover onto the track (in a race)</span>
+    <b>T</b><span>Choose the circuit</span>
+    <b>G</b><span>Garage: stats and livery</span>
+    <b>F</b><span>Open field: runway, ramps, boost</span>
+    <b>Pit</b><span>Right of the start straight: stop in box 5 for fresh tyres</span>
+    <b>Q</b><span>Graphics quality</span>
+  </div>
+  <div class="btns"><button id="openCircuit" type="button">Circuit</button><button id="openGarage" type="button">Garage / stats and colours</button><button id="openField" type="button">Open field / go flat out</button></div>
+  <div class="go">Press any key to start</div>
+</div>
+
+<div id="garage">
+  <div id="gStage"></div>
+  <div id="gPanel">
+    <h2>Garage <em>set-up.</em></h2>
+    <div id="gTabs"><button class="on" data-tab="stats">Car stats</button><button data-tab="livery">Livery</button><button data-tab="sound">Sound</button></div>
+    <div id="gBody"><div id="gStats"></div><div id="gLivery" class="hide"></div><div id="gSound" class="hide"></div></div>
+    <div id="gFoot"><button id="gDone" type="button">Done (Esc / G)</button></div>
+  </div>
+  <div id="gView"><button class="on" data-v="auto">Auto</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="rear">Rear</button><button data-v="top">Top</button><button data-v="wheel">Wheel</button></div>
+  <div id="gHint">Drag to turn the car</div>
+</div>
+<div id="loading">
+  <div class="ld-sweep"></div>
+  <div class="ld-in">
+    <div class="ld-k">Formula racing / build 13</div>
+    <div class="ld-title">Race<br><em>day.</em></div>
+    <div class="ld-circuit" id="ldCircuit"></div>
+    <div class="ld-bar"><i id="ldFill"></i></div>
+    <div class="ld-row"><span id="ldPct">0%</span><span id="ldLabel">Getting ready</span></div>
+    <div id="ldTip"></div>
+  </div>
+</div>
+<script>
+  // settings moved from the old "rgp." prefix to "fr." in build 13: copy them over once
+  // (the circuits were renamed too: old ids map to new ones for best laps and the saved choice)
+  (function () { try { if (localStorage.getItem("fr.migrated") === "2") return; var ID = { kochani: "amber", osogovo: "cloudline", speedway: "thunder", crossover: "dusk" }, ren = function (k) { var m = /^(best\.|circuit$)(.*)$/.exec(k); if (!m) return k; return m[1] === "circuit" ? k : m[1] + (ID[m[2]] || m[2]); };
+    var keys = []; for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+    keys.forEach(function (k) { if (!k || k.indexOf("rgp.") !== 0) return; var v = localStorage.getItem(k), n = "fr." + ren(k.slice(4)); if (k === "rgp.circuit") v = ID[v] || v; if (localStorage.getItem(n) == null) localStorage.setItem(n, v); });
+    keys.forEach(function (k) { var m = /^fr\.best\.(kochani|osogovo|speedway|crossover)$/.exec(k || ""); if (m) localStorage.removeItem(k); });
+    localStorage.setItem("fr.migrated", "2"); } catch (e) {} })();
+</script>
+<script>
+  // loading-screen controller (game.js reports its stages here). Also surfaces any script error on the loading screen instead of hanging silently.
+  (function () {
+    var fill = document.getElementById("ldFill"), pct = document.getElementById("ldPct"), lab = document.getElementById("ldLabel"), tip = document.getElementById("ldTip"), box = document.getElementById("loading"), cur = 0, finished = false;
+    var tips = ["Five red lights, then lights out: the race starts the moment they go dark.", "Tuck in behind a rival on a straight: the slipstream tows you past.", "Off the track in a race? R puts you back on it, facing the right way.", "Pit lane: right of the start straight. Stop in box 5 for fresh tyres.", "G opens the garage: five stats, team colours, engine sound.", "F jumps to the open field: runway, ramps, boost pads, coins.", "T picks another circuit: a banked oval, a mountain pass, a flyover figure-eight.", "Q cycles graphics quality if the frame rate ever dips.", "C switches chase, halo and TV cameras.", "Tyres wear with hard driving: watch the gauge, bottom left.", "E cycles the engine sound. M mutes, - and + change the volume."];
+    var ti = Math.floor(Math.random() * tips.length); tip.textContent = tips[ti]; var tmr = setInterval(function () { ti = (ti + 1) % tips.length; tip.textContent = tips[ti]; }, 4200);
+    window.FRLoad = {
+      log: [],
+      set: function (p, label) { if (finished) return; cur = Math.max(cur, Math.min(1, p)); fill.style.transform = "scaleX(" + cur.toFixed(3) + ")"; pct.textContent = Math.round(cur * 100) + "%"; if (label) lab.textContent = label; this.log.push([+(performance.now() / 1000).toFixed(2), Math.round(cur * 100), label || ""]); },
+      done: function () { if (finished) return; finished = true; clearInterval(tmr); fill.style.transform = "scaleX(1)"; pct.textContent = "100%"; lab.textContent = "Ready"; setTimeout(function () { box.classList.add("gone"); document.body.classList.add("ready"); setTimeout(function () { box.style.display = "none"; }, 800); }, 220); },
+      fail: function (msg) { if (finished) return; clearInterval(tmr); box.classList.add("err"); lab.textContent = "Something went wrong"; tip.textContent = String(msg).slice(0, 240); }
+    };
+    window.addEventListener("error", function (e) { window.FRLoad.fail((e.message || "script error") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")); });
+    window.addEventListener("unhandledrejection", function (e) { window.FRLoad.fail((e.reason && (e.reason.stack || e.reason.message)) || e.reason); });
+  })();
+</script>
+
+<script>
+  // car texture scale: 3 (6144 px along the car) when the GPU allows 8k textures, else 2; add ?tex=2 to force the smaller size
+  (function () { var q = 2; try { var c = document.createElement("canvas"), g = c.getContext("webgl2") || c.getContext("webgl"); if (g && g.getParameter(g.MAX_TEXTURE_SIZE) >= 8192) q = 3; } catch (e) {} var m = /[?&]tex=(\d)/.exec(location.search); if (m) q = Math.max(1, Math.min(3, +m[1])); window.FR_TEXQ = q; })();
+</script>
+<script>
+  // the game scripts are heavy (they build the whole world synchronously), so start them only after the loading screen has had a chance to paint
+  (function () {
+    var list = ["lib/three.min.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/race.js", "src/game.js"];
+    function go() { list.forEach(function (src) { var e = document.createElement("script"); e.src = src; e.async = false; e.onerror = function () { window.FRLoad.fail("could not load " + src); }; document.body.appendChild(e); }); }
+    requestAnimationFrame(function () { setTimeout(go, 60); });
+    setTimeout(function () { if (!document.querySelector('script[src="lib/three.min.js"]')) go(); }, 1500);   // a hidden tab never fires rAF: start anyway
+  })();
+</script>
+</body>
+</html>

@@ -51,7 +51,12 @@
   #tyreBar i{display:block;height:100%;width:100%;background:var(--leaf);transform-origin:left;transition:background .3s}
   #tyres.warn #tyreBar i{background:var(--gold)} #tyres.bad #tyreBar i{background:var(--hot)}
   body.racing #tl small,body.racing #tr .coneRow{display:none}
-  #tyres small{display:block;font-size:12px;letter-spacing:.2em;color:rgba(243,238,226,.55);margin-top:4px}
+  #tyres small{display:block;font-size:12px;letter-spacing:.2em;color:rgba(243,238,226,.55);margin-top:4px} #tyres small.need{color:var(--gold)}
+  #tyreC{display:inline-block;width:30px;height:30px;line-height:24px;margin-right:10px;border-radius:50%;border:4px solid #FFD23F;background:#111216;color:var(--cream);text-align:center;font-style:normal;font-size:16px;vertical-align:middle;box-sizing:border-box}
+  #ers{display:flex;align-items:center;gap:10px;font-size:14px;letter-spacing:.2em;color:rgba(243,238,226,.6)}
+  #ers div{width:200px;height:8px;background:rgba(243,238,226,.14);border-radius:2px;overflow:hidden} #ers i{display:block;height:100%;background:#4fc3ff;transform-origin:left}
+  #ers em{font-style:normal;color:#ff4fd8;opacity:0;transition:opacity .2s} #ers.ot em{opacity:1} #ers.on b{color:#4fc3ff} #ers.on i{background:#9be3ff} #ers.ot i{background:#ff4fd8} #ers.low i{background:var(--hot)}
+  body.field #ers{display:none}
   body.field #tyres{display:none}
   #gear.pulse{animation:gp .3s ease-out}
   @keyframes gp{0%{transform:scale(1.4);color:var(--cream)}100%{transform:none}}
@@ -160,13 +165,14 @@
 <div id="hud">
   <div id="tl">
     <div class="t">FORMULA <i>RACING</i></div>
-    <small>W S throttle brake &nbsp; A D steer &nbsp; Space handbrake &nbsp; C camera &nbsp; P pause &nbsp; F open field &nbsp; T circuits &nbsp; E engine sound &nbsp; G garage &nbsp; M mute &nbsp; - + volume &nbsp; Q quality &nbsp; R reset / recover</small>
+    <small>W S throttle brake &nbsp; A D steer &nbsp; Space handbrake &nbsp; Shift boost &nbsp; C camera &nbsp; P pause &nbsp; F open field &nbsp; T circuits &nbsp; E engine sound &nbsp; G garage &nbsp; M mute &nbsp; - + volume &nbsp; Q quality &nbsp; R reset / recover</small>
   </div>
   <div id="tr"><div><span id="lapLbl">LAP</span> <span id="lapT">0:00.0</span></div><div><span id="bestLbl">BEST</span> <span id="best">-</span></div><div>TOP <span id="top">0</span> KM/H</div><div class="coneRow"><span id="coneLbl">CONES</span> <span id="cones">0</span> / <span id="coneMax">0</span></div><div class="fieldOnly">COINS <span id="coins">0</span> / <span id="coinMax">0</span></div></div>
   <div id="toast"></div>
   <canvas id="minimap" class="fieldOnly" width="372" height="152"></canvas>
-  <div id="tyres">TYRES <b id="tyreV">100</b>%<div id="tyreBar"><i id="tyreI"></i></div><small id="tyreS">PIT LANE ON THE RIGHT OF THE START STRAIGHT</small></div>
+  <div id="tyres"><i id="tyreC">M</i>TYRES <b id="tyreV">100</b>%<div id="tyreBar"><i id="tyreI"></i></div><small id="tyreS">PIT LANE ON THE RIGHT OF THE START STRAIGHT</small></div>
   <div id="bottom">
+    <div id="ers"><b>BOOST</b><div><i id="ersI"></i></div><em>OVERTAKE</em></div>
     <div id="lights"></div>
     <div id="row"><div id="gear">N</div><div id="spd">0</div><div id="unit">KM/H</div></div>
   </div>
@@ -180,6 +186,9 @@
     <b>W / S</b><span>Throttle, brake, reverse</span>
     <b>A / D</b><span>Steer</span>
     <b>Space</b><span>Handbrake, slide it</span>
+    <b>Shift</b><span>Boost: battery power (charges under braking)</span>
+    <b>1 2 3</b><span>Next tyres in the pit: soft, medium, hard</span>
+    <b>I</b><span>Timing tower: gap to leader / interval</span>
     <b>C</b><span>Camera</span>
     <b>P</b><span>Pause</span>
     <b>R</b><span>Recover onto the track (in a race)</span>
@@ -249,7 +258,8 @@
   // the game scripts are heavy (they build the whole world synchronously), so start them only after the loading screen has had a chance to paint
   (function () {
     var list = ["lib/three.min.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/race.js", "src/game.js"];
-    function go() { list.forEach(function (src) { var e = document.createElement("script"); e.src = src; e.async = false; e.onerror = function () { window.FRLoad.fail("could not load " + src); }; document.body.appendChild(e); }); }
+    var started = false;   // rAF and the fallback timer can both fire (a tab opened in the background): load once
+    function go() { if (started) return; started = true; list.forEach(function (src) { var e = document.createElement("script"); e.src = src; e.async = false; e.onerror = function () { window.FRLoad.fail("could not load " + src); }; document.body.appendChild(e); }); }
     requestAnimationFrame(function () { setTimeout(go, 60); });
     setTimeout(function () { if (!document.querySelector('script[src="lib/three.min.js"]')) go(); }, 1500);   // a hidden tab never fires rAF: start anyway
   })();

@@ -21,6 +21,13 @@
   let VMAX = 62;                       // m/s  (~223 km/h at the default set-up): calmer than before (was 78)
   const GEAR_BASE = [0, 15, 24, 33, 41, 49, 56, 62], GEAR_TOP = GEAR_BASE.slice();
   // garage set-up: five stats (1..10, default 6 each, 30 points to spend) scale the driving model; 6/6/6/6/6 is exactly the old tuning
+  // Tyre compounds, F1 colours (soft red, medium yellow, hard white): softs grip more and wear ~1.7x as fast, hards the opposite. The medium is the
+  // reference the AI is calibrated on. In a race of 5+ laps you must run two different compounds (one pit stop), as in F1.
+  const CMP = { S: { name: 'SOFT', col: '#E10600', grip: 1.025, wear: 1.7 }, M: { name: 'MEDIUM', col: '#FFD23F', grip: 1, wear: 1 }, H: { name: 'HARD', col: '#F3EEE2', grip: 0.978, wear: 0.6 } };
+  const nextCmpFor = (c) => (c === 'M' ? 'H' : 'M');
+  // Battery (2026-style hybrid): harvested under braking and lifting off, spent with BOOST (hold Shift). Overtake Mode (within 1 s of the car ahead at
+  // the line) gives a lap of stronger, cheaper deployment and a top-up. Numbers are gameplay-scaled: a full battery is ~9 s of boost.
+  const ERS = { harvestBrk: 0.17, harvestLift: 0.06, drain: 0.11, drainOT: 0.075, acc: 3.2, accOT: 4.6, vtop: 0.05 };
   const TU = { acc: 19, accR: 28, vmax: 62, brake: 48, grip: 7.5, gripTh: 4.2, steer: 0.42, yawMax: 1.35, steerRate: 3.2 };
   function tuneFrom(st) { const d = (i, k) => 1 + (st[i] - 6) * k; return { acc: 19 * d(0, 0.06), accR: 28 * d(0, 0.06), vmax: 62 * d(1, 0.035), steer: 0.42 * d(2, 0.05), yawMax: 1.35 * d(2, 0.04), steerRate: 3.2 * d(2, 0.04), grip: 7.5 * d(3, 0.07), gripTh: 4.2 * d(3, 0.07), brake: 48 * d(4, 0.06) }; }
   function applyStats(st) { Object.assign(TU, tuneFrom(st)); VMAX = TU.vmax; GEAR_BASE.forEach((g, i) => (GEAR_TOP[i] = g * (VMAX / 62))); }
@@ -931,7 +938,9 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     coins: 0, y: 0, vy: 0, gvy: 0, ghp: 0, gLoad: 0, slope: 0, cy: 0, tyres: 1, inPit: false, air: false, airT: 0, airX: 0, airZ: 0, gh: 0, boostT: 0, dirt: false, onPad: false, bestJump: 0, pitch: 0, roll: 0, ax: 0, rpm: 3800, gear: 1, shiftT: 0, shiftDur: 0, shiftUp: true, kick: 0, kickAmt: 0, top: 0, cones: 0,
     shake: 0, slip: 0, brakeLight: 0, vf: 0, vl: 0, speed: 0, lastThr: 0, wheelSpin: 0, scrape: 0,
   };
-  const keys = { up: 0, down: 0, left: 0, right: 0, hb: 0 };
+  const keys = { up: 0, down: 0, left: 0, right: 0, hb: 0, boost: 0 };
+  Object.assign(S, { cmp: 'M', used: 'M', nextCmp: 'H', bat: 1, deploy: 0, otm: false, offLap: false });
+  S.fit = () => { S.cmp = S.nextCmp; if (!S.used.includes(S.cmp)) S.used += S.cmp; S.nextCmp = nextCmpFor(S.cmp); return CMP[S.cmp].name + 'S'; };   // the pit crew fits the chosen set
   let PITSTOP = null, PITOUT = null;   // the pit lane / crew / stop (src/pit.js, built at boot) and its last per-step result
   let RACE = null, paused = false;     // the AI field + race logic (src/race.js); P pauses
   let loaded = false;   // input stays dead behind the loading screen until the warm-up is done
@@ -1027,7 +1036,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     const sp = world === 'field' ? field.START : START;
     Object.assign(S, { x: sp.x, z: sp.z, h: sp.h, vx: 0, vz: 0, yaw: 0, steer: 0, rpm: 3800, gear: 1, cones: 0, shake: 0, slip: 0, scrape: 0, top: 0, hint: START_IDX, prevIdx: START_IDX, onGrass: false, dirt: false, timing: false, lapT: 0, lap: 0, best: world === 'field' ? 0 : BEST0, y: 0, vy: 0, gvy: 0, air: false, boostT: 0, bestJump: 0, coins: 0 });
     if (world === 'field') { field.resetCoins(); $('coinMax').textContent = field.coins; } else { S.y = S.gh = S.ghp = S.cy = ground(S.x, S.z); S.slope = 0; S.gLoad = 0; } $('coins').textContent = 0;
-    S.tyres = 1; if (PITSTOP) PITSTOP.reset(); PITOUT = null;
+    S.tyres = 1; S.cmp = (RACE && RACE.SET.tyre) || 'M'; S.used = S.cmp; S.nextCmp = nextCmpFor(S.cmp); S.bat = 1; S.deploy = 0; S.otm = false; S.offLap = false; if (PITSTOP) PITSTOP.reset(); PITOUT = null;
     cornerHint.fill(START_IDX); $('lapT').textContent = world === 'field' ? '-' : '0:00.0'; $('best').textContent = world !== 'field' && BEST0 ? fmt(BEST0) : '-';
     camYaw = S.h; skLast.fill(null);
     cones.forEach((c) => { c.state = 'up'; c.x = c.hx; c.z = c.hz; c.y = c.hy; c.vx = c.vy = c.vz = 0; c.mesh.position.set(c.x, c.hy, c.z); c.mesh.quaternion.identity(); });
@@ -1073,6 +1082,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   // crowd loudness: grows within ~170 m of the grandstand (it stands 20 m off the track at sample 70)
   const STAND = (() => { const t = TR[70]; return { x: t.x - t.rx * (BARRIER + 8), z: t.z - t.rz * (BARRIER + 8) }; })();
   const crowdLevel = () => { if (world === 'field') return 0; const k = clamp(1 - Math.hypot(S.x - STAND.x, S.z - STAND.z) / 170); return k * k; };
+  function tyreGrip() { const w = S.tyres; return (CMP[S.cmp] || CMP.M).grip * (0.93 + 0.07 * w) * (w < 0.18 ? 0.9 + 0.1 * w / 0.18 : 1); }   // below ~18% the tyre falls off the cliff
   let STEPHOOK = null;   // test hook: called at the start of every physics step (scripted drivers)
   function step(dt) {
     if (STEPHOOK) STEPHOOK(dt);
@@ -1086,7 +1096,8 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     // 1. heading from steering (bicycle model, softened with speed)
     let fwx = Math.cos(S.h), fwz = -Math.sin(S.h), rtx = Math.sin(S.h), rtz = Math.cos(S.h);
     let vf = S.vx * fwx + S.vz * fwz;
-    S.ang = (S.steer * TU.steer) / (1 + Math.abs(vf) / 17);
+    const tg = world === 'circuit' ? tyreGrip() : 1;   // compound + wear: how hard the front tyres can turn the car
+    S.ang = (S.steer * TU.steer * tg) / (1 + Math.abs(vf) / 17);
     let yawT = (vf * Math.tan(S.ang)) / 3.4; if (hb) yawT *= 1.3;
     yawT = clamp(yawT, -TU.yawMax, TU.yawMax);
     S.yaw = damp(S.yaw, yawT, hb ? 5 : 9, dt);
@@ -1102,10 +1113,12 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     if (!FLD) { const kt = TR[qc.i]; S.onKerb = !S.onGrass && Math.abs(kt.k) > 0.009 && Math.sign(kt.k) === Math.sign(qc.d) && Math.abs(qc.d) > HALF - 0.8; }   // wheels on the corner kerb (feeds the rumble)
     if (S.timing) S.lapT += dt;
     if (!FLD && S.prevIdx > NS * 0.75 && qc.i < NS * 0.25 && vf > 0) {
-      if (S.timing) { const t = S.lapT, isBest = !S.best || t < S.best; if (isBest) { S.best = t; BEST0 = t; $('best').textContent = fmt(t); try { localStorage.setItem(BEST_KEY, t.toFixed(3)); } catch (e) { /* storage blocked */ } } toast('LAP ' + fmt(t) + (isBest ? '  BEST' : '')); AUD.beep(isBest ? 1320 : 880, 0.2); AUD.cheer(isBest ? 1 : 0.65); }
-      S.timing = true; S.lapT = 0; S.lap++;
+      if (S.timing && S.offLap) { toast('LAP DELETED  ·  TRACK LIMITS'); AUD.beep(440, 0.2); }
+      else if (S.timing) { const t = S.lapT, isBest = !S.best || t < S.best; if (isBest) { S.best = t; BEST0 = t; $('best').textContent = fmt(t); try { localStorage.setItem(BEST_KEY, t.toFixed(3)); } catch (e) { /* storage blocked */ } } toast('LAP ' + fmt(t) + (isBest ? '  BEST' : '')); AUD.beep(isBest ? 1320 : 880, 0.2); AUD.cheer(isBest ? 1 : 0.65); }
+      S.timing = true; S.lapT = 0; S.lap++; S.offLap = false;
     }
     if (!FLD) S.prevIdx = qc.i;
+    S.offT = !FLD && S.onGrass && Math.abs(vf) > 12 ? (S.offT || 0) + dt : 0; if (S.offT > 0.25) S.offLap = true;   // all four wheels past the white line: the lap won't count
     let a = 0; const air = S.air; S.boostT = Math.max(0, S.boostT - dt);
     if (thr) {
       let tq = 1;
@@ -1117,9 +1130,17 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
         // and re-engagement kicks: stronger the higher the revs were when you shifted
         tq *= 1 + S.kickAmt * S.kick;
       }
-      if (!air) a += (vf < -1 ? TU.accR : TU.acc) * tq * (1 - Math.pow(clamp(vf / (VMAX * (1 + 0.32 * clamp(S.boostT / 0.8)))), 3));
+      const ers = S.deploy ? ERS.vtop : 0;
+      if (!air) a += (vf < -1 ? TU.accR : TU.acc) * tq * (1 - Math.pow(clamp(vf / (VMAX * (1 + ers + 0.32 * clamp(S.boostT / 0.8)))), 3));
     }
     if (S.boostT > 0 && !air) a += 24 * clamp(S.boostT / 0.6);
+    // battery: deploy while BOOST is held on throttle, harvest under braking / lifting off (circuit only)
+    if (!FLD) {
+      S.deploy = keys.boost && thr && vf > 4 && S.bat > 0.004 && !held && !(PITOUT && PITOUT.over) ? 1 : 0;
+      if (S.deploy) { if (!air) a += S.otm ? ERS.accOT : ERS.acc; S.bat = Math.max(0, S.bat - dt * (S.otm ? ERS.drainOT : ERS.drain)); }
+      else if (brk && vf > 8) S.bat = Math.min(1, S.bat + dt * ERS.harvestBrk);
+      else if (!thr && vf > 18) S.bat = Math.min(1, S.bat + dt * ERS.harvestLift);
+    } else S.deploy = 0;
     if (RACE && thr && !air && !FLD) a += 2.6 * RACE.draft;   // slipstream: the tow behind a rival
     if (S.onGrass) a -= Math.sign(vf) * (6 + Math.abs(vf) * 0.25);
     if (S.gravel) a -= Math.sign(vf) * (9 + Math.abs(vf) * 0.45);   // gravel trap: it bogs the car down hard
@@ -1135,7 +1156,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
 
     // lateral grip
     let k = TU.grip; if (hb) k = 0.9; else if (thr && vf < 30) k = lerp(TU.grip, TU.gripTh, clamp(Math.abs(S.steer) * 1.2)); if (brk && vf > 25) k *= 0.75;
-    if (!FLD) k *= 0.84 + 0.16 * S.tyres;   // worn tyres slide earlier (a stop in the pit lane restores them)
+    if (!FLD) k *= (0.84 + 0.16 * S.tyres) * (CMP[S.cmp] || CMP.M).grip;   // worn tyres slide earlier (a stop in the pit lane restores them); softs hold on longer
     if (S.onGrass) k *= 0.6;
     if (S.gravel) k *= 0.6;
     if (S.dirt) k *= 0.8;
@@ -1170,8 +1191,9 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     }
 
     if (!FLD) {
-      S.tyres = Math.max(0, S.tyres - dt * (RACE && RACE.racing ? 0.45 : 1) * (0.0011 + 0.012 * S.slip * clamp(S.speed / 45) + (S.onGrass ? 0.002 : 0) + (S.onKerb ? 0.0015 : 0)));   // roughly 30% per lap when driven hard
+      S.tyres = Math.max(0, S.tyres - dt * (RACE && RACE.racing ? 0.45 : 1) * (CMP[S.cmp] || CMP.M).wear * (0.0011 + 0.012 * S.slip * clamp(S.speed / 45) + (S.onGrass ? 0.002 : 0) + (S.onKerb ? 0.0015 : 0)));   // roughly 30% per lap when driven hard
       if (PITSTOP) PITOUT = PITSTOP.update(dt, S, qc, keys.up);
+      if (S.inPit && S.nextCmp === S.cmp && S.used.length < 2 && RACE && RACE.racing) S.nextCmp = nextCmpFor(S.cmp);
     }
     if (!FLD) {
       // circuit elevation: the car follows ground(). Where the road falls away faster than gravity + downforce can pull the car after it (a sharp crest at speed) it leaves the
@@ -1337,7 +1359,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   }
   function setGarage(open) {
     if (open === garageOpen) return; garageOpen = open; document.body.classList.toggle('garage', open);
-    keys.up = keys.down = keys.left = keys.right = keys.hb = 0;
+    keys.up = keys.down = keys.left = keys.right = keys.hb = keys.boost = 0;
     if (open) {
       // the showroom stands the car on the centre line (the walls would block the orbit camera); the real pose comes back on close
       gSaved = { x: S.x, z: S.z, h: S.h, y: S.y, gh: S.gh, ghp: S.ghp, air: S.air, vy: S.vy }; if (world === 'circuit') { const t = TR[trackQuery(S.x, S.z, S.hint, 60).i]; S.x = t.x; S.z = t.z; S.h = Math.atan2(-t.tz, t.tx); S.y = S.cy = S.gh = S.ghp = t.h; S.air = false; }
@@ -1388,13 +1410,22 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   for (let i = 0; i < 12; i++) { const b = document.createElement('b'); b.className = i < 5 ? 'g' : i < 9 ? 'y' : 'r'; lightsEl.appendChild(b); lightEls.push(b); }
   let pulseT = 0; function gearPulse() { const g = $('gear'); g.classList.remove('pulse'); void g.offsetWidth; g.classList.add('pulse'); clearTimeout(pulseT); pulseT = setTimeout(() => g.classList.remove('pulse'), 300); }
   const spdEl = $('spd'), gearEl = $('gear'), topEl = $('top'), lapEl = $('lapT'); let lastLap = '';
-  let lastSpd = -1, lastGear = '', lastLit = -1, lastTyre = -1; const tyreEl = $('tyres'), tyreV = $('tyreV'), tyreI = $('tyreI'), tyreS = $('tyreS');
+  let lastSpd = -1, lastGear = '', lastLit = -1, lastTyre = -1, lastCmp = '', lastBat = -1, lastTyreMsg = ''; const tyreEl = $('tyres'), tyreV = $('tyreV'), tyreI = $('tyreI'), tyreS = $('tyreS'), tyreC = $('tyreC'), ersEl = $('ers'), ersI = $('ersI');
   function hud() {
     const kmh = Math.round(Math.abs(S.vf) * 3.6); if (kmh !== lastSpd) { spdEl.textContent = kmh; lastSpd = kmh; }
     const g = S.vf < -0.5 ? 'R' : S.speed < 0.5 && !keys.up ? 'N' : String(S.gear); if (g !== lastGear) { gearEl.textContent = g; lastGear = g; }
     const lit = Math.floor(clamp((S.rpm - 9500) / 4700) * 12); if (lit !== lastLit) { lightEls.forEach((b, i) => b.classList.toggle('on', i < lit)); lastLit = lit; }
     topEl.textContent = Math.round(S.top);
-    if (world === 'circuit') { const tv = Math.round(S.tyres * 100); if (tv !== lastTyre) { lastTyre = tv; tyreV.textContent = tv; tyreI.style.transform = 'scaleX(' + (S.tyres).toFixed(3) + ')'; tyreEl.classList.toggle('warn', tv < 55 && tv >= 30); tyreEl.classList.toggle('bad', tv < 30); tyreS.textContent = tv < 30 ? 'WORN OUT - BOX THIS LAP' : tv < 55 ? 'TYRES FADING - PIT LANE ON THE RIGHT' : 'PIT LANE ON THE RIGHT OF THE START STRAIGHT'; } }
+    if (world === 'circuit') {
+      const tv = Math.round(S.tyres * 100);
+      if (tv !== lastTyre) { lastTyre = tv; tyreV.textContent = tv; tyreI.style.transform = 'scaleX(' + (S.tyres).toFixed(3) + ')'; tyreEl.classList.toggle('warn', tv < 55 && tv >= 30); tyreEl.classList.toggle('bad', tv < 30); }
+      if (S.cmp !== lastCmp) { lastCmp = S.cmp; tyreC.textContent = S.cmp; tyreC.style.borderColor = CMP[S.cmp].col; }
+      const rule = RACE && RACE.state !== 'off' && RACE.twoCompounds, need = rule && S.used.length < 2;
+      const msg = (S.inPit ? 'NEXT SET ' + CMP[S.nextCmp].name + '  ·  1 SOFT  2 MEDIUM  3 HARD' : tv < 30 ? 'WORN OUT - BOX THIS LAP' : tv < 55 ? 'TYRES FADING - PIT LANE ON THE RIGHT' : need ? 'TWO COMPOUNDS RULE  ·  ONE PIT STOP TO MAKE' : rule ? 'TWO COMPOUNDS RULE  ·  DONE' : 'PIT LANE ON THE RIGHT OF THE START STRAIGHT');
+      if (msg !== lastTyreMsg) { lastTyreMsg = msg; tyreS.textContent = msg; tyreS.classList.toggle('need', !!need && !S.inPit && tv >= 55); }
+      const bt = Math.round(S.bat * 100); if (bt !== lastBat) { lastBat = bt; ersI.style.transform = 'scaleX(' + S.bat.toFixed(3) + ')'; }
+      ersEl.classList.toggle('on', !!S.deploy); ersEl.classList.toggle('ot', !!S.otm); ersEl.classList.toggle('low', S.bat < 0.12);
+    }
     if (world === 'circuit') { const lt = S.timing ? fmt(S.lapT) : '0:00.0'; if (lt !== lastLap) { lapEl.textContent = lt; lastLap = lt; } }
   }
 
@@ -1480,6 +1511,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       case 'ArrowLeft': case 'KeyA': keys.left = v; break;
       case 'ArrowRight': case 'KeyD': keys.right = v; break;
       case 'Space': keys.hb = v; e.preventDefault(); break;
+      case 'ShiftLeft': case 'ShiftRight': keys.boost = v; break;
     }
   };
   function startDrive() {
@@ -1510,9 +1542,10 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     if (e.code === 'KeyR') { if (RACE && RACE.racing && world === 'circuit') RACE.recover(); else { resetCar(); toast('RESET'); } }
     if (e.code === 'KeyE') ACT.voice();
     if (e.code === 'KeyQ') ACT.quality();
+    if (world === 'circuit' && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3')) { S.nextCmp = 'SMH'[+e.code.slice(-1) - 1]; toast('NEXT TYRES  ·  ' + CMP[S.nextCmp].name); }
   });
   window.addEventListener('keyup', (e) => setKey(e, 0));
-  window.addEventListener('blur', () => { keys.up = keys.down = keys.left = keys.right = keys.hb = 0; });
+  window.addEventListener('blur', () => { keys.up = keys.down = keys.left = keys.right = keys.hb = keys.boost = 0; });
   $('menu').addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('#openGarage, #openField, #openCircuit')) return; startDrive(); });
   $('openGarage').addEventListener('click', () => setGarage(true));
   $('openField').addEventListener('click', () => { startDrive(); setWorld('field'); });
@@ -1529,7 +1562,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   {
     const css = document.createElement('style');
     css.textContent = `
-    #pauseBtn{position:fixed;right:28px;top:118px;z-index:15;display:none;padding:8px 14px 6px;font:800 16px var(--font);letter-spacing:.16em;color:var(--cream);background:rgba(10,11,14,.62);border:1px solid rgba(244,244,242,.35);cursor:pointer}
+    #pauseBtn{position:fixed;right:28px;top:136px;z-index:15;display:none;padding:8px 14px 6px;font:800 16px var(--font);letter-spacing:.16em;color:var(--cream);background:rgba(10,11,14,.62);border:1px solid rgba(244,244,242,.35);cursor:pointer}
     #pauseBtn:hover{background:var(--hot);border-color:var(--hot)}
     body.driving #pauseBtn{display:block} body.garage #pauseBtn,body.paused #pauseBtn{display:none}
     #pause{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(5,6,9,.66);font-family:var(--font);font-weight:800;color:var(--cream)}
@@ -1585,7 +1618,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   }
   function setPaused(on) {
     on = !!on && mode === 'drive'; if (on === paused) return;
-    paused = on; AUD.pause(paused); keys.up = keys.down = keys.left = keys.right = keys.hb = 0;
+    paused = on; AUD.pause(paused); keys.up = keys.down = keys.left = keys.right = keys.hb = keys.boost = 0;
     document.body.classList.toggle('paused', paused); if (paused) window.FRPause.sync();
   }
 
@@ -1629,7 +1662,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     // JIT: the real per-step code (physics, tyres, particles, HUD) runs a little before the first lap
     await stage(0.94, 'Warming up the car');
     mode = 'drive'; warmAt('circuit'); keys.up = 1; advance(1.0); keys.right = 0.4; advance(0.4); keys.up = 0; keys.right = 0; mode = 'menu';
-    lap('drive'); smoke.clear(); sparks.clear(); Object.assign(S, { speed: 0, vf: 0, vl: 0, ax: 0, pitch: 0, roll: 0, lastThr: 0, wheelSpin: 0, brakeLight: 0, kick: 0, kickAmt: 0, shiftT: 0, shiftDur: 0, vy: 0, gLoad: 0, air: false, airT: 0 }); keys.up = keys.down = keys.left = keys.right = keys.hb = 0; world = prevWorld; warmAt(prevWorld); S.hint = START_IDX; AUD.update({ rpm: 3800, thr: 0, sp: 0, slip: 0, shiftT: 0, scrape: 0, menu: true });
+    lap('drive'); smoke.clear(); sparks.clear(); Object.assign(S, { speed: 0, vf: 0, vl: 0, ax: 0, pitch: 0, roll: 0, lastThr: 0, wheelSpin: 0, brakeLight: 0, kick: 0, kickAmt: 0, shiftT: 0, shiftDur: 0, vy: 0, gLoad: 0, air: false, airT: 0 }); keys.up = keys.down = keys.left = keys.right = keys.hb = keys.boost = 0; world = prevWorld; warmAt(prevWorld); S.hint = START_IDX; AUD.update({ rpm: 3800, thr: 0, sp: 0, slip: 0, shiftT: 0, scrape: 0, menu: true });
     // the frame rate this machine really gets decides the starting preset (a quick measurement: a few frames, GPU-synchronised)
     await stage(0.97, 'Calibrating graphics');
     const gl = renderer.getContext(), px = new Uint8Array(4), measure = () => { const ts = []; for (let i = 0; i < 7; i++) { const a = performance.now(); renderFrame(i * 0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ts.push(performance.now() - a); } ts.sort((a, b) => a - b); return ts[3]; };
@@ -1647,7 +1680,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     await stage(0.64, 'Building the pit lane');
     PITSTOP = window.FRPit({ T, scene, PIT, TR, VR, NS, SUB, HALF, BARR, barV, pitK, ground, sstep, clamp, lerp, rnd, mkCanvas, finish, roadMat, sponsorBoard, adMat, concMat, textRepaints, toast, AUD, getCar: () => car, angDiff, NB });
     await stage(0.645, 'Building the AI field');
-    RACE = window.FRRace({ T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera, trackQuery, placePlayer, setCones, contact, setScoreboard, onCircuit: () => world === 'circuit', circuitName: () => CIR.name, circuitId: () => CIR.id, circuitRef: () => CIR.ref });
+    RACE = window.FRRace({ T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera, trackQuery, placePlayer, setCones, contact, setScoreboard, onCircuit: () => world === 'circuit', circuitName: () => CIR.name, circuitId: () => CIR.id, circuitRef: () => CIR.ref, ERS, CMP, PIT, pitLane: (u) => [PITSTOP.laneIn(u), PITSTOP.laneOut(u)] });
     for (let k = 0; k < RACE.count; k++) { RACE.buildCar(k); await stage(0.645 + (0.034 * (k + 1)) / RACE.count, 'Painting rival cars  ' + (k + 1) + ' / ' + RACE.count); }
     window.FRGarage.init({ car, audio: AUD, calc: calcStats, applyStats, setView: (v) => { gView = v; }, close: () => setGarage(false), drag: (d) => { gView = 'free'; gAng += d; }, toast }); resetCar(); camYaw = S.h; car.root.position.set(S.x, 0, S.z); car.root.rotation.y = S.h;
     window.FR = { RACE: () => RACE, placePlayer, setStepHook: (f) => { STEPHOOK = f; }, CIR, BRIDGE: () => BRIDGE, BANKINFO, bankOff, VALLEY, FLORA, FX, sun, SHX, TREES, PITSTOP: () => PITSTOP, PIT, ground, Gs, Gh, cones, setWorld, ensureField, getWorld: () => world, setGarage, applyStats, calcStats, TU, S, car, keys, scene, camera, renderer, startDrive, cones, AUD, advance, resetCar, TRACKINFO, TR, trackQuery, post, renderFrame, QUALITY, THREE: T };

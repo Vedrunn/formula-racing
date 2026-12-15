@@ -181,7 +181,7 @@
         setCrew(dt, 'run'); props(t);
         if (!st.go && t >= st.dur - 0.3) { st.go = true; setLight(true); if (AUD && AUD.beep) AUD.beep(1320, 0.18, 0.16); }
         out.hold = t < st.dur;
-        if (t >= st.dur) { st.state = 'out'; st.t = 0; st.count++; st.last = st.dur; st.cooldown = 5; S.tyres = 1; out.hold = false; toast('PIT STOP  ' + st.dur.toFixed(2) + ' S  ·  FRESH TYRES'); if (car) car.wheels.forEach((w) => { w.pivot.visible = true; }); }
+        if (t >= st.dur) { st.state = 'out'; st.t = 0; st.count++; st.last = st.dur; st.cooldown = 5; S.tyres = 1; out.hold = false; const fit = S.fit ? S.fit() : 'FRESH TYRES'; toast('PIT STOP  ' + st.dur.toFixed(2) + ' S  ·  ' + fit); if (car) car.wheels.forEach((w) => { w.pivot.visible = true; }); }
       } else if (st.state === 'out') {
         st.t += dt; st.lift = 0; setCrew(dt, 'idle'); props(st.dur + st.t);
         if (st.t > 2.4) { st.state = 'idle'; jacks.forEach((j) => { j.visible = false; }); lolli.visible = false; st.go = false; oldTy.concat(newTy).forEach((m) => { m.visible = false; }); guns.forEach((g) => { g.visible = false; }); }

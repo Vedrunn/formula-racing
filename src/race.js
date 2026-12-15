@@ -9,7 +9,7 @@
 // offset), so they can never tunnel through a wall or fall off the bridge.
 window.FRRace = function (G) {
   'use strict';
-  const { T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera } = G;
+  const { T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera, ERS, CMP, PIT, pitLane } = G;
   const PI = Math.PI, ST = TLEN / NS, $ = (id) => document.getElementById(id);
   const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
@@ -29,7 +29,7 @@ window.FRRace = function (G) {
     { name: 'ELITE', cap: 0.88, ratio: 1.0, vtop: 1.0, brk: 40, acc: 1.0, react: [0.15, 0.28], ahead: 0, hunt: 0.012, mist: 0.03, defend: 0.85, grid: 0.8, spread: 0.015 },
     { name: 'LEGEND', cap: 0.92, ratio: 0.97, vtop: 1.01, brk: 42, acc: 1.02, react: [0.11, 0.2], ahead: 0, hunt: 0.016, mist: 0, defend: 1, grid: 1, spread: 0.01 },
   ];
-  const OPT = { mode: ['race', 'practice'], ai: [3, 5, 7, 9], laps: [3, 5, 8, 12], diff: [0, 1, 2, 3, 4] };
+  const OPT = { mode: ['race', 'practice'], ai: [3, 5, 7, 9], laps: [3, 5, 8, 12], diff: [0, 1, 2, 3, 4], tyre: ['S', 'M', 'H'] };
   const SET = Object.assign({ mode: 'race', ai: 7, laps: 5, diff: 2 }, store.get('fr.race', {}));
   if (!SET.lv) { if (SET.diff === 2) SET.diff = 3; SET.lv = 2; store.set('fr.race', SET); }   // 3 levels became 5: the old HARD (too easy) moves up to ELITE
   Object.keys(OPT).forEach((k) => { if (!OPT[k].includes(SET[k])) SET[k] = OPT[k][k === 'mode' ? 0 : k === 'diff' ? 2 : 1]; });
@@ -146,10 +146,20 @@ window.FRRace = function (G) {
 
 
   // ------------------------------------------------------------------ race state
-  const R = { state: 'off', t: 0, lights: 0, lightT: 0, outAt: 0, laps: SET.laps, field: 0, hold: false, draft: 0, ghostT: 0, results: null, doneT: 0, contacts: 0, contactsP: 0 };
+  const R = { state: 'off', t: 0, lights: 0, lightT: 0, outAt: 0, laps: SET.laps, field: 0, hold: false, draft: 0, ghostT: 0, results: null, doneT: 0, contacts: 0, contactsP: 0, secB: [0, 0, 0], fl: null, flMsgT: -99, showInt: false, resT: 0, blue: 0, blueMsgT: -99 };
+  // F1 rules used here: points 25-18-15-12-10-8-6-4-2-1 (no fastest-lap point since 2025); a dry race needs two different compounds (5+ laps here);
+  // Overtake Mode (2026, replaces DRS): within 1 s of the car ahead at the line = stronger, cheaper battery deployment for the next lap;
+  // track limits: the lap is deleted, the third offence brings the black-and-white flag, every one after that a 5 s penalty.
+  const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+  const SB1 = Math.round(NS / 3), SB2 = Math.round((2 * NS) / 3), secOf = (u) => (u < SB1 ? 0 : u < SB2 ? 1 : 2);
+  const twoCompounds = () => SET.mode === 'race' && R.laps >= 5;
+  // AI tyres: pace multiplier when new, pace lost per lap of wear, laps before the cliff (then 1.5% a lap more)
+  const ACMP = { S: { pace: 1.009, fade: 0.008, life: 6 }, M: { pace: 1, fade: 0.0042, life: 11 }, H: { pace: 0.992, fade: 0.0025, life: 18 } };
+  const BOXES = [26, 32, 38, 44, 63, 69, 75, 81, 87];   // each team's pit box along the lane (the player's crew is at PIT.BOX)
+  const LIMV = PIT.LIM - 0.6;   // pit lane speed limit, just under 80 km/h
   const NC = 24;   // timing checkpoints per lap (for the gaps)
   let firstT = new Map();
-  const P = { lap: 0, prev: 0, raw: 0, cpG: -1, cpT: 0, finishT: 0, best: 0, last: 0, lapStart: 0, d: 0, i: 0 };
+  const P = { lap: 0, prev: 0, raw: 0, cpG: -1, cpT: 0, finishT: 0, best: 0, last: 0, lapStart: 0, d: 0, i: 0, tl: 0, pen: 0, offNow: false, onT: 0, lapDel: false, sec: 0, secT0: 0, secOK: false, secs: [0, 0, 0], secB: [0, 0, 0], lineT: 0, lineLap: -1, ot: false };
   const rawOf = (lap, u) => lap * NS + u;
   const wrapDs = (a, b) => { let d = b - a; if (d > NS / 2) d -= NS; if (d < -NS / 2) d += NS; return d * ST; };   // metres along the track from a to b
 
@@ -170,11 +180,24 @@ window.FRRace = function (G) {
       if (s === pslot) { G.placePlayer(g.u, g.d); continue; }
       const ai = order[j++]; placeAI(ai, g.u, g.d);
     }
-    order.forEach((ai) => { ai.lap = 0; ai.finishT = 0; ai.best = 0; ai.last = 0; ai.lapStart = 0; ai.finLaps = 0; ai.cpG = -1; ai.react = rnd(DIFF[SET.diff].react[0], DIFF[SET.diff].react[1]); ai.err = 0; ai.defT = 0; ai.grass = 0; ai.ghost = 0; });
-    Object.assign(P, { lap: 0, prev: S.hint, cpG: -1, finishT: 0, finLaps: 0, dnf: false, best: 0, last: 0, lapStart: 0 });
+    order.forEach((ai) => { ai.lap = 0; ai.finishT = 0; ai.best = 0; ai.last = 0; ai.lapStart = 0; ai.finLaps = 0; ai.cpG = -1; ai.react = rnd(DIFF[SET.diff].react[0], DIFF[SET.diff].react[1]); ai.err = 0; ai.defT = 0; ai.grass = 0; ai.ghost = 0;
+      strategy(ai); Object.assign(ai, { tDist: 0, ps: 0, pitted: false, stopT: 0, box: BOXES[ai.k % BOXES.length], bat: 1, dep: 0, ot: false, blue: 0, sec: secOf(ai.u), secT0: 0, secOK: false, secs: [0, 0, 0], secB: [0, 0, 0], lineT: 0, lineLap: -1 }); });
+    Object.assign(P, { lap: 0, prev: S.hint, cpG: -1, finishT: 0, finLaps: 0, dnf: false, best: 0, last: 0, lapStart: 0, tl: 0, pen: 0, offNow: false, onT: 0, lapDel: false, sec: secOf(S.hint), secT0: 0, secOK: false, secs: [0, 0, 0], secB: [0, 0, 0], lineT: 0, lineLap: -1, ot: false });
+    Object.assign(S, { cmp: SET.tyre, used: SET.tyre, nextCmp: SET.tyre === 'M' ? 'H' : 'M', bat: 1, deploy: 0, otm: false, tyres: 1 });
+    R.secB = [0, 0, 0]; R.fl = null; R.flMsgT = -99; R.blue = 0; R.blueMsgT = -99; rcEl.innerHTML = ''; secEls.forEach((e, i) => { e.className = 'old'; e.textContent = 'S' + (i + 1); });
     R.state = 'grid'; R.leaderT = 0; R.allT = 0; R.flagToast = false; R.t = 0; R.lights = 0; R.lightT = 0; R.outAt = 5 + rnd(0.5, 2.0); R.hold = true; R.draft = 0; R.doneT = 0;
     showHud(true); drawLights(); updateTower(true);
   }
+  // a one-stop plan (races of 5+ laps): start compound, the lap it pits at the end of, the set it fits. Shorter races: no stop, mostly softs.
+  function strategy(ai) {
+    const L = R.laps;
+    if (L < 5) { ai.cmp = Math.random() < 0.7 ? 'S' : 'M'; ai.pitLap = 0; ai.nextCmp = ai.cmp; ai.used = ai.cmp; return; }
+    const r = Math.random(); ai.cmp = r < 0.5 ? 'M' : r < 0.8 ? 'S' : 'H';
+    ai.pitLap = clamp(Math.round(L * (ai.cmp === 'S' ? 0.35 : ai.cmp === 'M' ? 0.5 : 0.62) + rnd(-1, 1)), 1, L - 1);
+    const rest = L - ai.pitLap; ai.nextCmp = ai.cmp === 'H' ? (rest <= 4 ? 'S' : 'M') : ai.cmp === 'S' ? (rest > 6 ? 'H' : 'M') : (rest <= 4 ? 'S' : 'H');
+    ai.used = ai.cmp;
+  }
+  function tyrePace(ai) { const c = ACMP[ai.cmp] || ACMP.M, age = ai.tDist / TLEN; return c.pace * (1 - c.fade * age - (age > c.life ? 0.015 * (age - c.life) : 0)); }
   function stop() { R.state = 'off'; R.hold = false; ais.forEach((ai) => { ai.on = false; ai.car.root.visible = false; }); G.setCones(true); showHud(false); hideResults(); AUD.traffic([]); }
 
   // ------------------------------------------------------------------ per-frame: pose from (u, d)
@@ -213,7 +236,7 @@ window.FRRace = function (G) {
     // pace: the profile, a slow +-0.5% swing (no two laps identical), tyre fade, and the level's behaviour around the player:
     // lower levels ease off when they lead you, every level pushes a little when you're ahead of it
     const ahead = (rawOf(ai.lap, ai.u) - pRaw) * ST, band = ahead > 0 ? -D.ahead * clamp(ahead / 260, 0, 1) : D.hunt * clamp(-ahead / 200, 0, 1);
-    const pace = (1 + 0.005 * Math.sin(R.t * 0.21 + ai.phase)) * (1 - 0.0035 * Math.max(0, ai.lap - 1)) * (1 + band);
+    const pace = (1 + 0.005 * Math.sin(R.t * 0.21 + ai.phase)) * tyrePace(ai) * (1 + band);
     let vT = lerp(ai.P[i0], ai.P[i1], f) * pace;
     const look = (ai.u + clamp(ai.v * 0.3 / ST, 2, 12)) % NS, lu = Math.floor(look) % NS;
     let dT = lerp(LD[lu], LD[(lu + 1) % NS], look - Math.floor(look));
@@ -231,6 +254,7 @@ window.FRRace = function (G) {
     let draft = 0, side = 0, sideN = 0;
     for (const o of others) {
       if (o === ai) continue; const ds = wrapDs(ai.u, o.u), dd = o.d - ai.d, add = Math.abs(dd);
+      if (ai.ps >= 2) { if (ds > 0 && ds < 30 && add < 2.0) vT = Math.min(vT, Math.sqrt(o.v * o.v + 2 * 20 * Math.max(0, ds - 6))); continue; }   // pit lane: just don't run into the car in front
       if (ds > -6.5 && ds < 6.5 && add < 3.0) {
         const away = dd > 0 ? -1 : 1, want = o.d + away * 3.0;
         if (Math.abs(want) <= LIM + 0.5) { side += want; sideN++; }
@@ -250,40 +274,108 @@ window.FRRace = function (G) {
     }
     if (sideN) dT = side / sideN;
     ai.draft = damp(ai.draft, draft, 3, dt);
+    // blue flag: a car a lap up is right behind me: lift a touch and give it the other side of the road
+    ai.blue = 0;
+    if (R.state === 'run' && !ai.ps) {
+      const me = rawOf(ai.lap, ai.u);
+      for (const o of others) { if (o === ai) continue; const oRaw = o.pl ? pRaw : rawOf(o.lap, o.u), ds = wrapDs(ai.u, o.u); if (oRaw - me > NS * 0.5 && ds < -2 && ds > -70) { ai.blue = 1; dT = clamp(o.d + (o.d > ai.d ? -3.4 : 3.4), -LIM, LIM); if (LK[lu] < 0.008) vT *= 0.94; break; } }
+    }
     const lim = Math.min(LIM + 0.6, (ai.d > 0 ? BARR[i0] : BARL[i0]) - 1.4); dT = clamp(dT, -lim, lim);
+    // pit stop: in on the right before the line, the lane at 80 km/h, the team's box, out again
+    if (!ai.ps && ai.pitLap && !ai.pitted && ai.lap === ai.pitLap && !R.leaderT && R.state === 'run' && ai.u > NS - 45) ai.ps = 1;
+    if (ai.ps) {
+      const ln = pitLane(clamp(ai.u, 0, PIT.X1 + 1)), lin = ln[0], lout = ln[1], fast = lin + 1.15;   // the fast lane along the pit wall: clear of a car in the boxes
+      if (ai.ps === 1) {
+        if (ai.u < NS / 2) ai.ps = 2;
+        else { dT = HALF - 1.2; vT = Math.min(vT, Math.sqrt(LIMV * LIMV + 2 * 26 * Math.max(0, (NS - ai.u) * ST))); }
+      }
+      if (ai.ps === 2) {
+        const toBox = (ai.box - ai.u) * ST; dT = toBox < 9 ? lout - 1.25 : fast;
+        vT = Math.min(vT, LIMV, Math.sqrt(2 * 14 * Math.max(0, toBox)) + 0.4);
+        if (toBox < 1.6 && ai.v < 4) { ai.ps = 3; ai.v = 0; ai.stopT = rnd(2.0, 2.7); ai.stopDur = ai.stopT; }
+      } else if (ai.ps === 3) {
+        dT = ai.d; vT = 0; ai.v = 0; ai.stopT -= dt;
+        if (ai.stopT <= 0) { ai.ps = 4; ai.pitted = true; ai.cmp = ai.nextCmp; if (!ai.used.includes(ai.cmp)) ai.used += ai.cmp; ai.tDist = 0; rc('PIT STOP  ·  ' + ai.R.code + '  ·  ' + ai.stopDur.toFixed(1) + ' S  ·  ' + CMP[ai.cmp].name + 'S', ''); }
+      } else if (ai.ps === 4) {
+        dT = ai.u < ai.box + 7 ? lerp(lout - 1.25, fast, clamp((ai.u - ai.box) / 7)) : ai.u < PIT.X0 ? fast : (lin + lout) / 2;
+        if (ai.u < PIT.X1 - 6) vT = Math.min(vT, LIMV);
+        if (ai.u > PIT.X1 + 1 && ai.u < NS / 2) ai.ps = 0;
+      }
+    }
     // off the road: slow down and steer back
-    ai.grass = Math.abs(ai.d) > HALF + 0.6 ? 1 : 0; if (ai.grass) { vT = Math.min(vT, 22); dT = clamp(LD[i0], -3, 3); }
+    ai.grass = !ai.ps && Math.abs(ai.d) > HALF + 0.6 ? 1 : 0; if (ai.grass) { vT = Math.min(vT, 22); dT = clamp(LD[i0], -3, 3); }
     // longitudinal
     const slope = Math.atan2(TR[i1].h - TR[i0].h, ST);
     let a;
-    if (ai.v < vT) a = accel(ai.v, ai.vtop * (1 + 0.035 * ai.draft), ai.acc) - 12.5 * Math.sin(slope) + 1.6 * ai.draft;
+    // battery: boost on the straights while charge lasts above a reserve; all of it when attacking, defending or in Overtake Mode
+    const fight = draft > 0.05 || (R.state === 'run' && wrapDs(ai.u, P.i) < 0 && wrapDs(ai.u, P.i) > -25);
+    ai.dep = !ai.ps && ai.v < vT && ai.v > 20 && LK[lu] < 0.004 && ai.bat > (fight || ai.ot ? 0.01 : 0.35) ? 1 : 0;
+    if (ai.v < vT) a = accel(ai.v, ai.vtop * (1 + 0.035 * ai.draft + (ai.dep ? ERS.vtop : 0)), ai.acc) - 12.5 * Math.sin(slope) + 1.6 * ai.draft + (ai.dep ? (ai.ot ? ERS.accOT : ERS.acc) : 0);
     else a = -Math.min(ai.brk + 10, (ai.v - vT) * 7 + 3);
+    if (ai.dep) ai.bat = Math.max(0, ai.bat - dt * (ai.ot ? ERS.drainOT : ERS.drain));
+    else if (a < -6 && ai.v > 8) ai.bat = Math.min(1, ai.bat + dt * ERS.harvestBrk);
+    else if (ai.v >= vT && ai.v > 18) ai.bat = Math.min(1, ai.bat + dt * ERS.harvestLift);
     if (ai.grass) a -= 6 + ai.v * 0.2;
     ai.a = damp(ai.a, a, 12, dt); ai.v = Math.max(0, ai.v + a * dt);
     // lateral: a damped approach to the target offset, never faster sideways than the speed allows
-    const maxLat = Math.min(5.5, 0.5 + 0.13 * ai.v), want = clamp((dT - ai.d) * 1.7, -maxLat, maxLat);
-    ai.dv = damp(ai.dv, want, 4.5, dt); ai.d += ai.dv * dt;
-    const wall = (ai.d > 0 ? BARR[i0] : BARL[i0]) - 1.15; if (Math.abs(ai.d) > wall) { ai.d = Math.sign(ai.d) * wall; ai.dv = 0; ai.v *= Math.exp(-1.5 * dt); }
+    if (ai.ps >= 2) { ai.dv = 0; ai.d = damp(ai.d, dT, 5, dt); }   // in the pit lane: follow the lane
+    else {
+      const maxLat = Math.min(5.5, 0.5 + 0.13 * ai.v), want = clamp((dT - ai.d) * 1.7, -maxLat, maxLat);
+      ai.dv = damp(ai.dv, want, 4.5, dt); ai.d += ai.dv * dt;
+      const wall = (ai.d > 0 ? BARR[i0] : BARL[i0]) - 1.15; if (Math.abs(ai.d) > wall) { ai.d = Math.sign(ai.d) * wall; ai.dv = 0; ai.v *= Math.exp(-1.5 * dt); }
+    }
     advance(ai, dt);
   }
   function advance(ai, dt) {
     const i0 = Math.floor(ai.u) % NS, k = TR[i0].k;
     const du = (ai.v * dt) / Math.max(ST * 0.5, ST * (1 - k * ai.d));
-    const prev = ai.u; ai.u += du;
+    const prev = ai.u; ai.u += du; ai.tDist += ai.v * dt;
     if (ai.u >= NS) { ai.u -= NS; lapDone(ai); }
     else if (ai.u < 0) ai.u += NS;
     checkpoint(ai, prev);
+    const sc = secOf(ai.u); if (sc !== ai.sec) sectorCross(ai, sc);
   }
   function lapDone(ai) {
     ai.lap++;
-    if (ai.lap >= 2) { const lt = R.t - ai.lapStart; ai.last = lt; if (!ai.best || lt < ai.best) ai.best = lt; }
-    ai.lapStart = R.t;
+    if (ai.lap >= 2) { const lt = R.t - ai.lapStart; ai.last = lt; if (!ai.best || lt < ai.best) ai.best = lt; fastest(ai, lt); }
+    ai.lapStart = R.t; lineCross(ai);
     if (!ai.finishT && R.state !== 'grid' && (ai.lap > R.laps || R.leaderT)) finish(ai);
   }
   // the chequered flag: the winner after the full distance, everyone else (lapped cars too) the next time they cross the line
   function finish(c) {
     c.finishT = R.t; c.finLaps = c.lap - 1; if (!R.leaderT) R.leaderT = R.t;
+    if (c === P && twoCompounds() && S.used.length < 2) { P.pen += 30; P.oneCmp = true; rc('30 SECOND PENALTY  ·  ONLY ONE TYRE COMPOUND USED', 'r'); }
     if (c !== P && !R.flagToast && R.state === 'run' && !P.finishT) { R.flagToast = true; toast('CHEQUERED FLAG IS OUT'); }
+  }
+  // sectors: purple = fastest of anyone this race, green = your own best, yellow = slower
+  function sectorCross(c, sec) {
+    const prev = c.sec; c.sec = sec;
+    if (sec !== (prev + 1) % 3) { c.secOK = false; return; }
+    if (c.secOK && R.state === 'run') {
+      const t = R.t - c.secT0; c.secs[prev] = t; let col = 'y';
+      if (!c.secB[prev] || t < c.secB[prev]) { c.secB[prev] = t; col = 'g'; }
+      if (!R.secB[prev] || t < R.secB[prev]) { R.secB[prev] = t; col = 'p'; }
+      if (c === P) showSector(prev, t, col);
+    }
+    c.secT0 = R.t; c.secOK = R.state === 'run';
+  }
+  function fastest(c, lt) {
+    if (R.state === 'grid' || (R.fl && lt >= R.fl.t)) return;
+    R.fl = { t: lt, c };
+    if (c === P) rc('FASTEST LAP  ·  YOU  ·  ' + fmt(lt), 'p');
+    else if (R.t - R.flMsgT > 8) { R.flMsgT = R.t; rc('FASTEST LAP  ·  ' + c.R.code + '  ·  ' + fmt(lt), 'p'); }
+  }
+  // Overtake Mode: within 1 s of the car ahead (same lap) when crossing the line, from the second lap on
+  function lineCross(c) {
+    let gap = 1e9;
+    if (R.state === 'run' && c.lap >= 2 && !c.finishT) {
+      const L = ais.filter((a) => a.on && a !== c); if (c !== P) L.push(P);
+      L.forEach((o) => { if (o.lineLap === c.lap) gap = Math.min(gap, R.t - o.lineT); });
+    }
+    c.lineT = R.t; c.lineLap = c.lap;
+    const ot = gap <= 1.0;
+    if (c === P) { if (ot && !S.otm) rc('OVERTAKE MODE  ·  ' + gap.toFixed(2) + ' S TO THE CAR AHEAD', 'm'); if (ot) S.bat = Math.min(1, S.bat + 0.25); S.otm = ot; P.ot = ot; }
+    else { if (ot) c.bat = Math.min(1, c.bat + 0.25); c.ot = ot; }
   }
   function checkpoint(c, prevU) {
     const g = c.lap * NC + Math.floor((c.u / NS) * NC);
@@ -335,6 +427,7 @@ window.FRRace = function (G) {
     if (P.prev > NS * 0.75 && q.i < NS * 0.25) playerLap();
     else if (P.prev < NS * 0.25 && q.i > NS * 0.75) P.lap--;
     P.prev = q.i; P.raw = rawOf(P.lap, q.i);
+    { const sc = secOf(q.i); if (sc !== P.sec) sectorCross(P, sc); }
     const g = P.lap * NC + Math.floor((q.i / NS) * NC); if (g > P.cpG) { P.cpG = g; P.cpT = R.t; if (!firstT.has(g)) firstT.set(g, R.t); }
     // tow: a car 4..34 m ahead in the same lane, at speed
     let dr = 0; if (S.vf > 25) for (const ai of ais) { if (!ai.on) continue; const ds = wrapDs(q.i, ai.u), dd = Math.abs(ai.d - q.d); if (ds > 4 && ds < 34 && dd < 1.7) dr = Math.max(dr, 1 - ds / 34); }
@@ -342,8 +435,8 @@ window.FRRace = function (G) {
   }
   function playerLap() {
     P.lap++;
-    if (P.lap >= 2) { const lt = R.t - P.lapStart; P.last = lt; if (!P.best || lt < P.best) P.best = lt; }
-    P.lapStart = R.t;
+    if (P.lap >= 2) { const lt = R.t - P.lapStart; P.last = lt; if (P.lapDel) { if (R.state === 'run') rc('LAP ' + (P.lap - 1) + ' TIME DELETED  ·  TRACK LIMITS', 'y'); } else { if (!P.best || lt < P.best) P.best = lt; fastest(P, lt); } }
+    P.lapStart = R.t; P.lapDel = false; lineCross(P);
     if (R.state === 'run' && !P.finishT && (P.lap > R.laps || R.leaderT)) {
       finish(P); R.state = 'done'; R.doneT = 0; const pos = order().findIndex((c) => c.pl) + 1;
       toast(pos === 1 ? 'CHEQUERED FLAG  ·  WINNER' : 'CHEQUERED FLAG  ·  P' + pos); AUD.cheer(pos <= 3 ? 1 : 0.6); AUD.beep(1320, 0.3);
@@ -354,17 +447,24 @@ window.FRRace = function (G) {
   // ------------------------------------------------------------------ order + gaps
   function order() {
     const L = ais.filter((a) => a.on).map((a) => ({ ai: a, raw: rawOf(a.lap, a.u), fin: a.finishT, finLaps: a.finLaps, cpG: a.cpG, cpT: a.cpT, code: a.R.code, colour: a.colour, best: a.best }));
-    L.push({ pl: true, raw: P.raw, fin: P.finishT, finLaps: P.finLaps, dnf: P.dnf, cpG: P.cpG, cpT: P.cpT, code: PLAYER_ROW.code, colour: '#ffffff', best: P.best });
+    L.push({ pl: true, raw: P.raw, fin: P.finishT, finLaps: P.finLaps, dnf: P.dnf, cpG: P.cpG, cpT: P.cpT, code: PLAYER_ROW.code, colour: '#ffffff', best: P.best, pen: P.pen });
     // progress: a finisher counts as being on the line it crossed; a retired car is last
     L.forEach((c) => { c.prog = c.dnf ? -1e9 + c.raw : c.fin ? (c.finLaps + 1) * NS + 0.5 : c.raw; });
-    L.sort((x, y) => (y.prog - x.prog) || ((x.fin || 1e9) - (y.fin || 1e9)));
+    L.forEach((c) => { c.pen = c.pen || 0; c.ft = c.fin ? c.fin + c.pen : 0; });
+    L.sort((x, y) => (y.prog - x.prog) || ((x.ft || 1e9) - (y.ft || 1e9)));
     return L;
+  }
+  const gapNum = (c) => { const t0 = firstT.get(c.cpG); return t0 == null ? null : Math.max(0, c.cpT - t0); };
+  function intervalOf(c, ahead, lead) {   // to the car directly in front (F1 TV's INTERVAL), when both are on the lead lap and still running
+    if (c === lead || c.fin || c.dnf || ahead.fin) return gapOf(c, lead);
+    if (Math.floor((ahead.cpG - c.cpG) / NC) >= 1) return gapOf(c, lead);
+    const a = gapNum(ahead), b = gapNum(c); return a == null || b == null ? '' : '+' + Math.max(0, b - a).toFixed(1);
   }
   const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(3); };
   function gapOf(c, lead) {
-    if (c === lead) return c.fin ? fmt(c.fin) : 'LAP ' + Math.max(1, Math.min(R.laps, Math.floor(lead.raw / NS)));
+    if (c === lead) return c.fin ? fmt(c.ft) : 'LAP ' + Math.max(1, Math.min(R.laps, Math.floor(lead.raw / NS)));
     if (c.dnf) return 'DNF';
-    if (c.fin && lead.fin) { const n = lead.finLaps - c.finLaps; return n >= 1 ? '+' + n + ' LAP' + (n > 1 ? 'S' : '') : '+' + (c.fin - lead.fin).toFixed(3); }
+    if (c.fin && lead.fin) { const n = lead.finLaps - c.finLaps; return n >= 1 ? '+' + n + ' LAP' + (n > 1 ? 'S' : '') : '+' + (c.ft - lead.ft).toFixed(3); }
     const laps = Math.floor((lead.cpG - c.cpG) / NC); if (laps >= 1) return '+' + laps + ' LAP' + (laps > 1 ? 'S' : '');
     const t0 = firstT.get(c.cpG); return t0 == null ? '' : '+' + Math.max(0, c.cpT - t0).toFixed(1);
   }
@@ -381,6 +481,17 @@ window.FRRace = function (G) {
   #rTower .r{display:flex;align-items:center;height:26px;margin-bottom:2px;background:rgba(10,11,14,.62);padding:0 8px 0 0}
   #rTower .r.me{background:rgba(225,6,0,.78)} #rTower .r.fin span.g{color:var(--gold)}
   #rTower .p{width:30px;text-align:center;color:rgba(244,244,242,.7)} #rTower .c{width:4px;height:18px;margin-right:8px} #rTower .n{flex:1} #rTower .g{color:rgba(244,244,242,.75);font-size:15px}
+  #rTower{width:262px} #rTower .t{width:20px;height:20px;line-height:14px;border-radius:50%;border:3px solid #FFD23F;box-sizing:border-box;font-size:11px;text-align:center;margin:0 6px 0 4px;color:var(--cream)}
+  #rTower .fl{display:inline-block;width:8px;height:8px;border-radius:50%;background:#b14cff;margin-left:6px;vertical-align:middle} #rTower .pn{color:#ff5a4f;font-size:13px;margin-left:5px} #rTower .g.pit{color:#7fd3ff}
+  #rTower .hd{font-size:12px;letter-spacing:.22em;color:rgba(244,244,242,.5);padding:0 0 4px 6px}
+  #rSec{display:flex;gap:6px;justify-content:center;margin-top:6px} #rSec i{font-style:normal;font-size:15px;letter-spacing:.08em;padding:3px 8px 2px;background:rgba(10,11,14,.62);border-bottom:3px solid transparent;min-width:84px}
+  #rSec i.p{border-color:#b14cff;color:#e2b8ff} #rSec i.g{border-color:#38D96B;color:#9ff0b9} #rSec i.y{border-color:#FFD23F;color:#ffe98f} #rSec i.old{opacity:.4}
+  #rRC{position:absolute;left:50%;top:150px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px}
+  #rRC .m{font-size:17px;letter-spacing:.1em;background:rgba(10,11,14,.82);padding:5px 14px 4px;border-left:6px solid #9aa0a8;white-space:nowrap;animation:rcin .25s ease-out}
+  #rRC .m b{font-size:11px;letter-spacing:.24em;color:rgba(244,244,242,.55);margin-right:12px} #rRC .y{border-color:#FFD23F} #rRC .r{border-color:#E10600} #rRC .p{border-color:#b14cff} #rRC .m.m{border-color:#ff4fd8} #rRC .b{border-color:#2a7fff}
+  #rRC .bw{border-image:repeating-linear-gradient(45deg,#000 0 6px,#fff 6px 12px) 1}
+  @keyframes rcin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  #rPos small.blue{color:#4f8dff}
   #rMap{position:absolute;right:28px;bottom:150px;width:210px;height:210px;opacity:.92}
   #rLights{position:absolute;left:50%;top:20%;transform:translateX(-50%);display:flex;gap:16px;padding:14px 18px;background:rgba(10,11,14,.8);border-radius:10px;opacity:0;transition:opacity .3s}
   #rLights.on{opacity:1} #rLights i{width:54px;height:54px;border-radius:50%;background:#2a0b0b;box-shadow:inset 0 0 0 4px #121316}
@@ -398,10 +509,16 @@ window.FRRace = function (G) {
   `;
   document.head.appendChild(css);
   const hud = document.createElement('div'); hud.id = 'rHud';
-  hud.innerHTML = '<div id="rPos"><b>P1<i>/10</i></b><div>LAP 1 / 5</div><small></small></div><div id="rTower"></div><canvas id="rMap" width="420" height="420"></canvas><div id="rLights"><i></i><i></i><i></i><i></i><i></i></div>';
+  hud.innerHTML = '<div id="rPos"><b>P1<i>/10</i></b><div>LAP 1 / 5</div><small></small><div id="rSec"><i>S1</i><i>S2</i><i>S3</i></div></div><div id="rRC"></div><div id="rTower"></div><canvas id="rMap" width="420" height="420"></canvas><div id="rLights"><i></i><i></i><i></i><i></i><i></i></div>';
   document.body.appendChild(hud);
   const res = document.createElement('div'); res.id = 'rRes'; document.body.appendChild(res);
   const posB = hud.querySelector('#rPos b'), posL = hud.querySelector('#rPos div'), posS = hud.querySelector('#rPos small'), tower = $('rTower'), lightsEl = $('rLights'), lightEls = Array.from(lightsEl.children), mapCv = $('rMap'), mx = mapCv.getContext('2d');
+  const secEls = Array.from(hud.querySelectorAll('#rSec i')), rcEl = $('rRC');
+  function showSector(s, t, col) { const e = secEls[s]; e.textContent = 'S' + (s + 1) + '  ' + t.toFixed(3); e.className = col; if (s === 0) { secEls[1].classList.add('old'); secEls[2].classList.add('old'); } }
+  function rc(text, kind) {   // race control message (top centre), a few seconds each, three at most
+    const d = document.createElement('div'); d.className = 'm ' + (kind || ''); d.innerHTML = '<b>RACE CONTROL</b>' + text; rcEl.prepend(d);
+    while (rcEl.children.length > 3) rcEl.lastChild.remove(); setTimeout(() => d.remove(), 4800);
+  }
   function showHud(on) { document.body.classList.toggle('racing', !!on); }
   function drawLights() { lightEls.forEach((l, i) => l.classList.toggle('lit', i < R.lights)); lightsEl.classList.toggle('on', R.state === 'grid' || (R.state === 'run' && R.t < 1.2)); }
   let towerT = 0, boardT = 0, lastTower = '';
@@ -409,7 +526,10 @@ window.FRRace = function (G) {
     const L = order(), lead = L[0], n = L.length, pi = L.findIndex((c) => c.pl);
     posB.innerHTML = 'P' + (pi + 1) + '<i>/' + n + '</i>';
     const lapShown = R.state === 'grid' ? 0 : clamp(P.lap, 1, R.laps); posL.textContent = R.state === 'grid' ? 'GRID  ·  ' + R.laps + ' LAPS' : P.finishT ? 'FINISHED' : 'LAP ' + lapShown + ' / ' + R.laps;
-    const html = L.map((c, i) => `<div class="r${c.pl ? ' me' : ''}${c.fin ? ' fin' : ''}"><span class="p">${i + 1}</span><span class="c" style="background:${c.colour}"></span><span class="n">${c.code}</span><span class="g">${R.state === 'grid' ? '' : gapOf(c, lead)}</span></div>`).join('');
+    const html = '<div class="hd">' + (R.showInt ? 'INTERVAL' : 'GAP TO LEADER') + '  ·  I</div>' + L.map((c, i) => {
+      const cmp = c.pl ? S.cmp : c.ai.cmp, col = (CMP[cmp] || CMP.M).col, inPit = c.pl ? S.inPit : c.ai.ps >= 2, fl = R.fl && (c.pl ? R.fl.c === P : R.fl.c === c.ai);
+      const g = R.state === 'grid' ? '' : inPit && !c.fin ? 'PIT' : R.showInt && i > 0 ? intervalOf(c, L[i - 1], lead) : gapOf(c, lead);
+      return `<div class="r${c.pl ? ' me' : ''}${c.fin ? ' fin' : ''}"><span class="p">${i + 1}</span><span class="c" style="background:${c.colour}"></span><span class="t" style="border-color:${col}">${cmp}</span><span class="n">${c.code}${fl ? '<i class="fl"></i>' : ''}${c.pen ? '<span class="pn">+' + c.pen + 'S</span>' : ''}</span><span class="g${g === 'PIT' ? ' pit' : ''}">${g}</span></div>`; }).join('');
     if (force || html !== lastTower) { tower.innerHTML = html; lastTower = html; }
     if (G.setScoreboard) { boardT = 0; G.setScoreboard(L.map((c, i) => [String(i + 1), c.pl ? 'YOU' : c.ai.R.driver.split(' ').pop(), i === 0 ? (R.state === 'grid' ? '' : 'LEAD') : gapOf(c, lead), c.pl]), R.state === 'grid' ? 'GRID' : 'LAP ' + clamp(Math.floor(lead.raw / NS), 1, R.laps) + ' / ' + R.laps); }
   }
@@ -428,13 +548,15 @@ window.FRRace = function (G) {
   function showResults() {
     const L = order(), lead = L[0];
     // cars still running get their place by progress; the player has finished
-    const rows = L.map((c, i) => { const R0 = c.pl ? PLAYER_ROW : c.ai.R; const time = i === 0 ? (c.fin ? fmt(c.fin) : '-') : gapOf(c, lead);
-      return `<tr class="${c.pl ? 'me' : ''}"><td>${i + 1}</td><td class="c"><i style="background:${c.colour}"></i></td><td>${R0.driver}</td><td>${c.pl ? '' : R0.team}</td><td>${time}</td><td>${c.best ? fmt(c.best) : '-'}</td></tr>`; }).join('');
+    const rows = L.map((c, i) => { const R0 = c.pl ? PLAYER_ROW : c.ai.R; const time = i === 0 ? (c.fin ? fmt(c.ft) : '-') : gapOf(c, lead);
+      const used = c.pl ? S.used : c.ai.used, tyres = used.split('').map((k) => `<span style="color:${CMP[k].col}">${k}</span>`).join('-'), fl = R.fl && (c.pl ? R.fl.c === P : R.fl.c === c.ai);
+      const pts = c.dnf || !c.fin ? 0 : PTS[i] || 0;
+      return `<tr class="${c.pl ? 'me' : ''}"><td>${i + 1}</td><td class="c"><i style="background:${c.colour}"></i></td><td>${R0.driver}</td><td>${c.pl ? '' : R0.team}</td><td>${time}${c.pen ? ' <span style="color:#ff5a4f">(+' + c.pen + 'S)</span>' : ''}</td><td${fl ? ' style="color:#d9a6ff"' : ''}>${c.best ? fmt(c.best) : '-'}</td><td>${tyres}</td><td>${pts || ''}</td></tr>`; }).join('');
     const pi = L.findIndex((c) => c.pl) + 1;
     let prevBest = 99; try { prevBest = +localStorage.getItem('fr.podium.' + G.circuitId()) || 99; } catch (e) { /* storage blocked */ }
     const bestTxt = !P.dnf && pi < prevBest ? (prevBest < 99 ? '  ·  NEW BEST FINISH (WAS P' + prevBest + ')' : '') : prevBest < 99 ? '  ·  BEST FINISH HERE P' + prevBest : '';
-    res.innerHTML = `<div class="box"><h2>${P.dnf ? 'Did not <em>finish.</em>' : pi === 1 ? 'Winner<em>.</em>' : 'Finished <em>P' + pi + '</em>'}</h2><div class="sub">${G.circuitName().toUpperCase()}  ·  ${R.laps} LAPS  ·  ${DIFF[SET.diff].name}  ·  BEST LAP ${P.best ? fmt(P.best) : '-'}${bestTxt}</div>
-      <table><tr style="color:rgba(244,244,242,.5);font-size:14px;letter-spacing:.2em"><td>POS</td><td></td><td>DRIVER</td><td>TEAM</td><td>TIME / GAP</td><td>BEST LAP</td></tr>${rows}</table>
+    res.innerHTML = `<div class="box"><h2>${P.dnf ? 'Did not <em>finish.</em>' : pi === 1 ? 'Winner<em>.</em>' : 'Finished <em>P' + pi + '</em>'}</h2><div class="sub">${G.circuitName().toUpperCase()}  ·  ${R.laps} LAPS  ·  ${DIFF[SET.diff].name}  ·  BEST LAP ${P.best ? fmt(P.best) : '-'}${bestTxt}${R.fl ? '  ·  FASTEST LAP ' + (R.fl.c === P ? 'YOU' : R.fl.c.R.code) + ' ' + fmt(R.fl.t) : ''}</div>
+      <table><tr style="color:rgba(244,244,242,.5);font-size:14px;letter-spacing:.2em"><td>POS</td><td></td><td>DRIVER</td><td>TEAM</td><td>TIME / GAP</td><td>BEST LAP</td><td>TYRES</td><td>PTS</td></tr>${rows}</table>
       <div class="keys"><b>ENTER</b> RACE AGAIN &nbsp; · &nbsp; <b>P</b> FREE PRACTICE &nbsp; · &nbsp; <b>ESC</b> COOL-DOWN LAP</div></div>`;
     res.classList.add('show'); R.results = true;
     try { const k = 'fr.podium.' + G.circuitId(), b = +localStorage.getItem(k) || 99; if (!P.dnf && pi < b) localStorage.setItem(k, String(pi)); } catch (e) { /* storage blocked */ }
@@ -442,20 +564,20 @@ window.FRRace = function (G) {
   function hideResults() { res.classList.remove('show'); R.results = false; }
 
   // ------------------------------------------------------------------ menu: race setup
-  const SETUP = [['mode', 'MODE', (v) => v.toUpperCase()], ['ai', 'RIVALS', String], ['laps', 'LAPS', String], ['diff', 'AI LEVEL', (v) => DIFF[v].name]];
+  const SETUP = [['mode', 'MODE', (v) => v.toUpperCase()], ['ai', 'RIVALS', String], ['laps', 'LAPS', String], ['diff', 'AI LEVEL', (v) => DIFF[v].name], ['tyre', 'START TYRES', (v) => CMP[v].name]];
   // the same panel sits on the start menu (changes apply at once: nothing is running) and in the pause menu (they apply on restart)
   const syncs = [];
   function setupPanel(onChange) {
     const box = document.createElement('div'); box.className = 'rset';
     SETUP.forEach(([k, label, fmtv]) => {
-      const lab = document.createElement('span'); lab.textContent = label; if (k !== 'mode') lab.className = 'ro'; const row = document.createElement('div'); if (k !== 'mode') row.className = 'ro';
+      const lab = document.createElement('span'); lab.textContent = label; if (k !== 'mode' && k !== 'tyre') lab.className = 'ro'; const row = document.createElement('div'); if (k !== 'mode' && k !== 'tyre') row.className = 'ro';
       OPT[k].forEach((v) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = fmtv(v); b.dataset.k = k; b.dataset.v = v; row.appendChild(b); });
       box.appendChild(lab); box.appendChild(row);
     });
     const sync = () => { box.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(SET[b.dataset.k]) === b.dataset.v)); box.classList.toggle('practice', SET.mode !== 'race'); };
     syncs.push(sync);
     box.addEventListener('pointerdown', (e) => e.stopPropagation());
-    box.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; SET[k] = k === 'mode' ? b.dataset.v : +b.dataset.v; store.set('fr.race', SET); syncs.forEach((f) => f()); onChange(); });
+    box.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; SET[k] = k === 'mode' || k === 'tyre' ? b.dataset.v : +b.dataset.v; store.set('fr.race', SET); syncs.forEach((f) => f()); onChange(); });
     sync(); return box;
   }
   { const menu = $('menu'), btns = menu && menu.querySelector('.btns'); if (btns) btns.parentNode.insertBefore(setupPanel(() => setupGrid()), btns); }
@@ -474,9 +596,24 @@ window.FRRace = function (G) {
     }
     if (R.t > 1.2 && lightsEl.classList.contains('on')) drawLights();
     trackPlayer(dt);
+    if (R.state === 'run' && !P.finishT && R.t > 3) {   // track limits: all four wheels past the white line
+      P.offT = S.onGrass && S.vf > 12 ? (P.offT || 0) + dt : 0;   // a quarter of a second fully off: brushing the line doesn't count
+      if (P.offT > 0.25 && !P.offNow) {
+        P.offNow = true; P.lapDel = true; P.secOK = false; P.tl++;
+        if (P.tl < 3) rc('TRACK LIMITS  ·  LAP DELETED  ·  WARNING ' + P.tl + ' OF 3', 'y');
+        else if (P.tl === 3) rc('BLACK AND WHITE FLAG  ·  TRACK LIMITS  ·  NEXT ONE IS A PENALTY', 'bw');
+        else { P.pen += 5; rc('5 SECOND TIME PENALTY  ·  TRACK LIMITS', 'r'); AUD.beep(440, 0.25); }
+      }
+      if (!S.onGrass && Math.abs(P.d) < HALF) { if ((P.onT += dt) > 1) P.offNow = false; } else P.onT = 0;
+    }
+    { // blue flag for you: a car a lap up is closing in behind
+      let blue = 0; if (R.state === 'run' && !P.finishT) for (const ai of ais) { if (!ai.on) continue; const ds = wrapDs(P.i, ai.u); if (rawOf(ai.lap, ai.u) - P.raw > NS * 0.5 && ds < -2 && ds > -80) { blue = 1; break; } }
+      if (blue && !R.blue && R.t - R.blueMsgT > 10) { R.blueMsgT = R.t; rc('BLUE FLAG  ·  LET THE LEADER THROUGH', 'b'); }
+      R.blue = blue;
+    }
     const pRaw = P.raw; others.length = 0;
     ais.forEach((ai) => { if (ai.on) others.push(ai); });
-    others.push({ u: P.i, d: P.d, v: Math.max(0, S.vf), pl: true });
+    others.push({ u: P.i, d: P.d, v: Math.max(0, S.vf), pl: true, lap: P.lap });
     ais.forEach((ai) => {
       if (!ai.on) return;
       if (ai.react > 0 && R.t < ai.react) { pose(ai, dt); render(ai, dt); return; }
@@ -485,12 +622,13 @@ window.FRRace = function (G) {
     collide();
     ais.forEach((ai) => { if (ai.on) render(ai, dt); });
     if ((towerT += dt) > 0.25) { towerT = 0; updateTower(); }
-    posS.textContent = R.draft > 0.25 ? 'SLIPSTREAM' : '';
+    posS.textContent = R.blue ? 'BLUE FLAG' : S.otm ? 'OVERTAKE MODE' : R.draft > 0.25 ? 'SLIPSTREAM' : ''; posS.classList.toggle('blue', !!R.blue);
     if (R.state === 'run' && R.leaderT && ais.every((a) => !a.on || a.finishT)) {   // everyone else is in: 30 s to get to the line, then you're out
       if (!R.allT) { R.allT = R.t; toast('30 SECONDS TO TAKE THE FLAG'); }
       if (R.t - R.allT > 30) { P.dnf = true; P.finishT = R.t; R.state = 'done'; R.doneT = 2.4; toast('RACE OVER'); }
     }
     if (R.state === 'done' && !R.results && (R.doneT += dt) > 2.4) showResults();
+    else if (R.results) { const nf = ais.filter((a) => a.on && a.finishT).length; if (nf !== R.resN) { R.resN = nf; showResults(); } }   // cars still coming in: the classification updates as each one takes the flag
     traffic();
   }
   // nearest two rival engines, panned and Doppler-shifted for the camera
@@ -510,6 +648,7 @@ window.FRRace = function (G) {
 
   // keys while racing (the game forwards them)
   function key(code) {
+    if (code === 'KeyI' && R.state !== 'off' && !R.results) { R.showInt = !R.showInt; updateTower(true); return true; }
     if (R.results) {
       if (code === 'Enter' || code === 'NumpadEnter') { setupGrid(); return true; }
       if (code === 'KeyP') { SET.mode = 'practice'; store.set('fr.race', SET); stop(); toast('FREE PRACTICE'); return true; }
@@ -523,7 +662,7 @@ window.FRRace = function (G) {
   }
 
   return {
-    get state() { return R.state; }, get hold() { return R.hold; }, get draft() { return R.state === 'run' ? R.draft : 0; }, get racing() { return R.state !== 'off'; }, get results() { return R.results; },
+    get state() { return R.state; }, get twoCompounds() { return twoCompounds(); }, get hold() { return R.hold; }, get draft() { return R.state === 'run' ? R.draft : 0; }, get racing() { return R.state !== 'off'; }, get results() { return R.results; },
     SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, count: ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune,
     startLights() { if (R.state === 'grid') { R.t = 0; } },
   };

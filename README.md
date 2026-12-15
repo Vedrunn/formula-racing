@@ -6,6 +6,7 @@ An arcade single-seater racing game that runs in the browser (Three.js, no build
 
 - Four circuits: Amber Valley, Cloudline Pass, Thunder Oval, Dusk Crossing
 - Race up to 9 AI rivals at five levels (Rookie, Amateur, Pro, Elite, Legend), or practise alone
+- F1 race rules: points 25-18-15-12-10-8-6-4-2-1, soft / medium / hard tyres with the two-compound rule (races of 5+ laps), AI pit stops and strategies, sector times (purple / green / yellow), track limits (lap deleted, black-and-white flag, 5 s penalties), blue flags, a battery with Boost and 2026-style Overtake Mode (within 1 s at the line)
 - Garage with liveries, pit stops, open field mode
 
 ## Controls
@@ -15,6 +16,9 @@ An arcade single-seater racing game that runs in the browser (Three.js, no build
 | W / S | Throttle, brake, reverse |
 | A / D | Steer |
 | Space | Handbrake, slide it |
+| Shift | Boost: battery power (charges under braking) |
+| 1 / 2 / 3 | Next tyres in the pit: soft, medium, hard |
+| I | Timing tower: gap to leader / interval |
 | C | Camera |
 | Esc / P | Pause menu: settings, restart, quit |
 | R | Recover onto the track (in a race) |

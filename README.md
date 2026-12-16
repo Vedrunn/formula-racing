@@ -26,7 +26,7 @@ An arcade single-seater racing game that runs in the browser (Three.js, no build
 | G | Garage: stats and livery |
 | F | Open field: runway, ramps, boost |
 | Q | Graphics quality |
-| L | Racing line on / off (pale = flat out, yellow = lift, red = brake; the redder, the harder the braking) |
+| L | Racing line on / off (pale = flat out, yellow = lift, red = brake; it follows your speed: the faster you are for the corner ahead, the earlier and the redder it gets) |
 | H | Driving aids: off / low / high (steering help and auto-braking; assisted laps never count as records) |
 
 Pit lane is to the right of the start straight: stop in box 5 for fresh tyres.

@@ -26,47 +26,66 @@
   #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(5,7,5,.6) 100%)}
   #flash{position:fixed;inset:0;pointer-events:none;background:#FFF1CF;opacity:0}
 
-  /* HUD */
-  #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
+  /* HUD — F1 Broadcast Telemetry Design */
+  #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;font-variant-numeric:tabular-nums}
   body.driving #hud{opacity:1}
-  #tl{position:absolute;left:28px;top:22px;line-height:1.05}
-  #tl .t{font-size:26px;letter-spacing:.04em}
+  #tl{position:absolute;left:24px;top:18px;line-height:1.05;background:rgba(10,12,16,.74);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-left:4px solid var(--hot);border-radius:4px;padding:9px 16px 8px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  #tl .t{font-size:21px;letter-spacing:.08em}
   #tl .t i{font-style:normal;color:var(--gold)}
-  #tl small{display:block;margin-top:8px;font-size:15px;letter-spacing:.12em;color:rgba(243,238,226,.62);text-transform:uppercase}
-  #tr{position:absolute;right:28px;top:22px;text-align:right;font-size:22px;letter-spacing:.1em;line-height:1.3}
-  #tr span{color:var(--gold);font-size:30px}
-  #bottom{position:absolute;left:0;right:0;bottom:26px;display:flex;flex-direction:column;align-items:center;gap:6px}
-  #lights{display:flex;gap:7px;margin-bottom:6px}
-  #lights b{width:26px;height:9px;border-radius:2px;background:rgba(243,238,226,.14)}
-  #lights b.on.g{background:var(--leaf)}
-  #lights b.on.y{background:var(--gold)}
-  #lights b.on.r{background:var(--hot)}
-  #lights.flash b{background:var(--cream)}
-  #row{display:flex;align-items:flex-end;gap:22px}
-  #gear{font-size:64px;line-height:.85;color:var(--gold);width:54px;text-align:center}
-  #spd{font-size:112px;line-height:.82;letter-spacing:-.01em;min-width:210px;text-align:center;text-shadow:0 2px 0 rgba(5,7,5,.35)}
+  #tl small{display:block;margin-top:5px;font-size:12px;letter-spacing:.14em;color:rgba(243,238,226,.55);text-transform:uppercase}
+  #tr{position:absolute;right:24px;top:18px;text-align:right;font-size:15px;letter-spacing:.12em;line-height:1.38;background:rgba(10,12,16,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-right:3px solid var(--gold);border-radius:4px;padding:9px 16px 10px;min-width:190px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  #tr span{color:var(--cream);font-size:22px;margin-left:6px}
+  #tr #best{color:var(--gold)}
+  #delta{font-size:18px;letter-spacing:.06em;min-height:0;margin-top:2px}
+  #delta.fast{color:var(--leaf)} #delta.slow{color:#ff5a52}
+  #tlWarn{position:absolute;left:50%;top:116px;transform:translateX(-50%);background:rgba(18,10,10,.9);border:1px solid rgba(225,6,0,.7);border-radius:4px;padding:5px 14px 6px;text-align:center;opacity:0;transition:opacity .12s;box-shadow:0 6px 20px rgba(225,6,0,.3)}
+  #tlWarn.show{opacity:1}
+  #tlWarn span{display:block;font-size:13px;letter-spacing:.22em;color:#ff7a73}
+  #tlWarn div{width:150px;height:4px;margin-top:4px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
+  #tlWarn i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--hot));transform-origin:left;transform:scaleX(0)}
+  #bottom{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;background:linear-gradient(180deg,rgba(14,16,22,.82),rgba(8,10,14,.88));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.11);border-top:2px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 22px 11px;box-shadow:0 16px 40px rgba(0,0,0,.5)}
+  #lights{display:flex;gap:5px;margin-bottom:2px}
+  #lights b{width:18px;height:7px;border-radius:2px;background:rgba(243,238,226,.12);transition:background .04s}
+  #lights b.on.g{background:var(--leaf);box-shadow:0 0 8px rgba(56,217,107,.55)}
+  #lights b.on.r{background:var(--hot);box-shadow:0 0 8px rgba(225,6,0,.6)}
+  #lights b.on.b{background:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.75)}
+  #lights.flash b{background:#fff;box-shadow:0 0 12px #38bdf8}
+  #row{display:flex;align-items:center;gap:16px}
+  .pedals{display:flex;gap:5px;align-items:flex-end;height:66px;padding-bottom:3px}
+  .ped{width:9px;height:100%;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden;display:flex;align-items:flex-end}
+  .ped i{display:block;width:100%;height:100%;transform-origin:bottom;transform:scaleY(0)}
+  #brkBar{background:linear-gradient(0deg,#b00,#ff453a)}
+  #thrBar{background:linear-gradient(0deg,#1f9d4b,#38D96B)}
+  #gear{font-size:58px;line-height:.85;color:var(--gold);width:48px;text-align:center;text-shadow:0 0 18px rgba(255,210,63,.25)}
+  #spd{font-size:88px;line-height:.82;letter-spacing:-.01em;min-width:168px;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.45)}
   .fieldOnly{display:none}
   body.field .fieldOnly{display:block}
-  #minimap{position:absolute;left:28px;bottom:26px;width:372px;height:152px}
-  #tyres{position:absolute;left:28px;bottom:26px;font-size:20px;letter-spacing:.14em;line-height:1.2}
-  #tyres b{font-size:34px;font-weight:800;color:var(--leaf)}
+  #minimap{position:absolute;left:24px;bottom:24px;width:372px;height:152px;border-radius:6px;overflow:hidden}
+  #tyres{position:absolute;left:24px;bottom:20px;font-size:15px;letter-spacing:.14em;line-height:1.25;background:rgba(10,12,16,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:11px 16px 10px;min-width:236px;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+  #tyres .tyHead{display:flex;align-items:center;gap:6px}
+  #tyres b{font-size:28px;font-weight:800;color:var(--leaf)}
   #tyres.warn b{color:var(--gold)} #tyres.bad b{color:var(--hot)}
-  #tyreBar{width:190px;height:8px;margin-top:6px;background:rgba(243,238,226,.14);border-radius:2px;overflow:hidden}
+  #tyreTemp{margin-left:auto;font-size:15px;letter-spacing:.08em;padding:2px 7px 1px;border-radius:3px;background:rgba(255,255,255,.07);color:var(--leaf)}
+  #tyreTemp.cold{color:#38bdf8;background:rgba(56,189,248,.14)}
+  #tyreTemp.opt{color:var(--leaf);background:rgba(56,217,107,.13)}
+  #tyreTemp.hot{color:#ff5a52;background:rgba(225,6,0,.22)}
+  #tyreBar{width:100%;height:7px;margin-top:6px;background:rgba(243,238,226,.12);border-radius:3px;overflow:hidden}
   #tyreBar i{display:block;height:100%;width:100%;background:var(--leaf);transform-origin:left;transition:background .3s}
   #tyres.warn #tyreBar i{background:var(--gold)} #tyres.bad #tyreBar i{background:var(--hot)}
   body.racing #tl small,body.racing #tr .coneRow{display:none}
-  #tyres small{display:block;font-size:12px;letter-spacing:.2em;color:rgba(243,238,226,.55);margin-top:4px} #tyres small.need{color:var(--gold)}
-  #tyreC{display:inline-block;width:30px;height:30px;line-height:24px;margin-right:10px;border-radius:50%;border:4px solid #FFD23F;background:#111216;color:var(--cream);text-align:center;font-style:normal;font-size:16px;vertical-align:middle;box-sizing:border-box}
-  #ers{display:flex;align-items:center;gap:10px;font-size:14px;letter-spacing:.2em;color:rgba(243,238,226,.6)}
-  #ers div{width:200px;height:8px;background:rgba(243,238,226,.14);border-radius:2px;overflow:hidden} #ers i{display:block;height:100%;background:#4fc3ff;transform-origin:left}
-  #ers em{font-style:normal;color:#ff4fd8;opacity:0;transition:opacity .2s} #ers.ot em{opacity:1} #ers.on b{color:#4fc3ff} #ers.on i{background:#9be3ff} #ers.ot i{background:#ff4fd8} #ers.low i{background:var(--hot)}
+  #tyres small{display:block;font-size:11px;letter-spacing:.16em;color:rgba(243,238,226,.55);margin-top:6px} #tyres small.need{color:var(--gold)}
+  #tyreC{display:inline-block;width:28px;height:28px;line-height:20px;margin-right:4px;border-radius:50%;border:4px solid #FFD23F;background:#111216;color:var(--cream);text-align:center;font-style:normal;font-size:14px;vertical-align:middle;box-sizing:border-box}
+  #ers{display:flex;align-items:center;gap:9px;font-size:12px;letter-spacing:.18em;color:rgba(243,238,226,.65);width:100%}
+  #ers div{flex:1;min-width:155px;height:7px;background:rgba(243,238,226,.12);border-radius:3px;overflow:hidden} #ers i{display:block;height:100%;background:#38bdf8;transform-origin:left}
+  #ers #ersPct{min-width:34px;text-align:right;font-size:13px;color:var(--cream)}
+  #ers em{font-style:normal;color:#ff4fd8;opacity:0;transition:opacity .2s;font-size:11px} #ers.ot em{opacity:1;text-shadow:0 0 10px rgba(255,79,216,.7)} #ers.on b{color:#38bdf8} #ers.on i{background:#9be3ff;box-shadow:0 0 10px #38bdf8} #ers.ot i{background:#ff4fd8} #ers.low i{background:var(--hot)}
   body.field #ers{display:none}
   body.field #tyres{display:none}
-  #gear.pulse{animation:gp .3s ease-out}
-  @keyframes gp{0%{transform:scale(1.4);color:var(--cream)}100%{transform:none}}
-  #unit{font-size:22px;letter-spacing:.2em;color:rgba(243,238,226,.7);width:54px;padding-bottom:4px}
-  #asstTag{font-size:13px;letter-spacing:.16em;color:#7fd3ff;min-height:0}
-  #toast{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:46px;letter-spacing:.08em;color:var(--gold);opacity:0;transition:opacity .25s;white-space:nowrap}
+  #gear.pulse{animation:gp .25s ease-out}
+  @keyframes gp{0%{transform:scale(1.32);color:#fff}100%{transform:none}}
+  #unit{font-size:15px;letter-spacing:.2em;color:rgba(243,238,226,.58);width:46px;padding-top:26px}
+  #asstTag{font-size:12px;letter-spacing:.18em;color:#38bdf8;min-height:0;margin-top:2px}
+  #toast{position:absolute;left:50%;top:24%;transform:translateX(-50%);font-size:36px;letter-spacing:.1em;color:var(--gold);background:rgba(10,12,16,.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,210,63,.35);border-radius:5px;padding:8px 24px 7px;opacity:0;transition:opacity .22s;white-space:nowrap;box-shadow:0 14px 36px rgba(0,0,0,.5)}
   #toast.show{opacity:1}
 
   /* garage */
@@ -75,70 +94,73 @@
   body.garage #menu,body.garage #hud{opacity:0;pointer-events:none}
   #gStage{position:absolute;inset:0;pointer-events:auto;cursor:grab;touch-action:none}
   #gStage:active{cursor:grabbing}
-  #gPanel{position:absolute;left:0;top:0;bottom:0;width:min(440px,100vw);display:flex;flex-direction:column;pointer-events:auto;background:linear-gradient(90deg,rgba(5,7,5,.92) 0%,rgba(5,7,5,.86) 82%,rgba(5,7,5,.0) 100%);padding:26px 40px 22px 28px;overflow:hidden}
+  #gPanel{position:absolute;left:0;top:0;bottom:0;width:min(440px,100vw);display:flex;flex-direction:column;pointer-events:auto;background:linear-gradient(90deg,rgba(8,10,14,.95) 0%,rgba(10,12,17,.9) 84%,rgba(8,10,14,0) 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:26px 40px 22px 28px;overflow:hidden}
   #gPanel h2{margin:0;font-size:40px;line-height:.9;letter-spacing:.01em}
   #gPanel h2 em{font-style:normal;color:var(--gold)}
   #gTabs{display:flex;gap:6px;margin:14px 0 10px}
-  #gTabs button,.chip,.pm,#gDone,#gView button,#openGarage,#openField{font:inherit;font-weight:800;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.18);cursor:pointer;letter-spacing:.14em;text-transform:uppercase}
-  #gTabs button{flex:1;padding:9px 0 7px;font-size:17px}
+  #gTabs button,.chip,.pm,#gDone,#gView button,#openGarage,#openField{font:inherit;font-weight:800;color:var(--cream);background:rgba(243,238,226,.07);border:1px solid rgba(255,255,255,.16);border-radius:4px;cursor:pointer;letter-spacing:.14em;text-transform:uppercase;transition:background .14s,border-color .14s}
+  #gTabs button{flex:1;padding:9px 0 7px;font-size:16px}
   #gTabs button.on,.chip.on,#gView button.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}
-  #gTabs button:hover:not(.on),.chip:hover:not(.on),.pm:hover:not(:disabled),#gView button:hover:not(.on){background:rgba(243,238,226,.18)}
+  #gTabs button:hover:not(.on),.chip:hover:not(.on),.pm:hover:not(:disabled),#gView button:hover:not(.on){background:rgba(243,238,226,.16);border-color:rgba(255,255,255,.32)}
   #gBody{flex:1;overflow-y:auto;overflow-x:hidden;padding-right:6px;scrollbar-width:thin}
   .hide{display:none}
   .dim{color:rgba(243,238,226,.55)}
-  .pool{font-size:22px;letter-spacing:.12em;margin-bottom:2px}
-  .pool b{color:var(--leaf);font-size:34px;font-weight:800}
+  .pool{font-size:21px;letter-spacing:.12em;margin-bottom:2px}
+  .pool b{color:var(--leaf);font-size:32px;font-weight:800}
   .pool.zero b{color:var(--gold)}
   .srow{margin:8px 0 12px}
   .shead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-  .sname{font-size:21px;letter-spacing:.14em}
-  .sval{font-size:16px;letter-spacing:.1em;color:var(--gold);text-transform:uppercase;white-space:nowrap}
+  .sname{font-size:19px;letter-spacing:.14em}
+  .sval{font-size:15px;letter-spacing:.1em;color:var(--gold);text-transform:uppercase;white-space:nowrap}
   .sub{font-size:13px;letter-spacing:.18em;text-transform:uppercase;margin-top:3px}
   .sctl{display:flex;align-items:center;gap:8px;margin-top:5px}
   .pm{width:34px;height:30px;font-size:22px;line-height:1;padding:0}
   .pm:disabled{opacity:.3;cursor:default}
   .segs{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
-  .segs i{height:20px;background:rgba(243,238,226,.13);cursor:pointer}
-  .segs i.on{background:linear-gradient(180deg,var(--leaf),#7d9f1c)}
+  .segs i{height:18px;border-radius:2px;background:rgba(243,238,226,.12);cursor:pointer}
+  .segs i.on{background:linear-gradient(180deg,var(--leaf),#22a851)}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;align-items:center}
-  .lbl{width:100%;font-size:14px;letter-spacing:.24em;color:var(--gold)}
-  .chip{padding:7px 12px 5px;font-size:15px}
-  .chip.team{display:flex;align-items:center;gap:8px;padding:5px 10px 4px 5px;font-size:14px}
-  .chip .sw{display:block;width:30px;height:18px}
-  .chip.wide{width:100%;margin-top:14px;padding:9px 0 7px;font-size:16px}
+  .lbl{width:100%;font-size:13px;letter-spacing:.24em;color:var(--gold)}
+  .chip{padding:7px 12px 5px;font-size:14px}
+  .chip.team{display:flex;align-items:center;gap:8px;padding:5px 10px 4px 5px;font-size:13px}
+  .chip .sw{display:block;width:28px;height:16px;border-radius:2px}
+  .chip.wide{width:100%;margin-top:14px;padding:9px 0 7px;font-size:15px}
   .vlist{display:flex;flex-direction:column;gap:5px;margin:8px 0 4px}
-  .vopt{display:block;width:100%;text-align:left;padding:8px 12px 6px;font:inherit;font-weight:800;font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.18);cursor:pointer}
-  .vopt small{display:block;margin-top:2px;font-size:12px;letter-spacing:.05em;text-transform:none;color:rgba(243,238,226,.55);font-weight:700}
+  .vopt{display:block;width:100%;text-align:left;padding:8px 12px 6px;font:inherit;font-weight:800;font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--cream);background:rgba(243,238,226,.06);border:1px solid rgba(255,255,255,.15);border-radius:4px;cursor:pointer}
+  .vopt small{display:block;margin-top:2px;font-size:12px;letter-spacing:.04em;text-transform:none;color:rgba(243,238,226,.55);font-weight:700}
   .vopt.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}.vopt.on small{color:rgba(12,18,10,.7)}
-  .vopt:hover:not(.on){background:rgba(243,238,226,.18)}
+  .vopt:hover:not(.on){background:rgba(243,238,226,.15)}
   .crow{display:flex;align-items:center;gap:10px;margin:8px 0}
   .crow .sname{flex:1}
   .crow .code{font-size:14px;letter-spacing:.1em;width:72px}
-  .crow input[type=color]{width:54px;height:32px;padding:0;border:1px solid rgba(243,238,226,.3);background:none;cursor:pointer}
-  .crow input.num{width:54px;height:32px;text-align:center;font:inherit;font-weight:800;font-size:22px;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.3)}
-  .note{font-size:14px;letter-spacing:.06em;color:rgba(243,238,226,.5);line-height:1.25;margin:14px 0 0;font-weight:800}
+  .crow input[type=color]{width:54px;height:32px;padding:0;border:1px solid rgba(243,238,226,.3);border-radius:4px;background:none;cursor:pointer}
+  .crow input.num{width:54px;height:32px;text-align:center;font:inherit;font-weight:800;font-size:22px;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.3);border-radius:4px}
+  .note{font-size:13px;letter-spacing:.05em;color:rgba(243,238,226,.52);line-height:1.3;margin:14px 0 0;font-weight:700}
   #gFoot{display:flex;align-items:center;gap:10px;margin-top:12px}
-  #gDone{flex:1;padding:11px 0 9px;font-size:22px;background:var(--gold);color:var(--ink);border-color:var(--gold)}
-  #gDone:hover{background:var(--leaf)}
-  #gView{position:absolute;left:50%;bottom:26px;display:flex;gap:6px;pointer-events:auto;transform:translateX(-8%)}
-  #gView button{padding:8px 16px 6px;font-size:16px}
-  #gHint{position:absolute;right:28px;top:22px;font-size:15px;letter-spacing:.14em;color:rgba(243,238,226,.6);text-transform:uppercase}
-  #menu .btns{display:flex;gap:10px;margin:0 0 14px;flex-wrap:wrap}
-  #openGarage,#openField{display:block;padding:9px 18px 7px;font-size:20px;width:max-content;background:rgba(243,238,226,.1)}
-  #openField{background:rgba(56,217,107,.18);border-color:var(--leaf)}
-  #openFs{font:inherit;font-weight:800;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.18);cursor:pointer;letter-spacing:.14em;text-transform:uppercase;font-size:20px;padding:9px 18px 7px}
+  #gDone{flex:1;padding:11px 0 9px;font-size:20px;background:var(--gold);color:var(--ink);border-color:var(--gold)}
+  #gDone:hover{background:var(--leaf);border-color:var(--leaf)}
+  #gView{position:absolute;left:50%;bottom:24px;display:flex;gap:6px;pointer-events:auto;transform:translateX(-8%);background:rgba(10,12,16,.7);backdrop-filter:blur(8px);padding:5px;border-radius:6px;border:1px solid rgba(255,255,255,.1)}
+  #gView button{padding:7px 14px 6px;font-size:14px}
+  #gHint{position:absolute;right:24px;top:20px;font-size:13px;letter-spacing:.16em;color:rgba(243,238,226,.62);text-transform:uppercase;background:rgba(10,12,16,.65);padding:6px 12px;border-radius:4px;border:1px solid rgba(255,255,255,.1)}
+  #menu .btns{display:flex;gap:10px;margin:0 0 16px;flex-wrap:wrap}
+  #openGarage,#openField{display:block;padding:9px 18px 8px;font-size:17px;width:max-content;background:rgba(243,238,226,.09);backdrop-filter:blur(6px)}
+  #openGarage:hover{background:rgba(243,238,226,.2);border-color:rgba(255,255,255,.35)}
+  #openField{background:rgba(56,217,107,.16);border-color:rgba(56,217,107,.65)}
+  #openField:hover{background:rgba(56,217,107,.32);border-color:var(--leaf)}
+  #openFs{font:inherit;font-weight:800;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.18);border-radius:4px;cursor:pointer;letter-spacing:.14em;text-transform:uppercase;font-size:17px;padding:9px 18px 8px}
 
   /* start overlay */
-  #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 9vh 7vw;background:linear-gradient(90deg,rgba(5,7,5,.78) 0%,rgba(5,7,5,.35) 45%,transparent 70%);transition:opacity .5s;cursor:pointer}
+  #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 7vh 6vw;background:linear-gradient(90deg,rgba(6,8,12,.88) 0%,rgba(6,8,12,.52) 44%,transparent 76%);transition:opacity .45s;cursor:pointer}
   body.driving #menu{opacity:0;pointer-events:none}
-  #menu .k{font-size:18px;letter-spacing:.24em;color:var(--gold);text-transform:uppercase}
-  #menu h1{margin:6px 0 4px;font-size:clamp(56px,9vw,128px);line-height:.88;letter-spacing:-.005em}
+  #menu .k{font-size:15px;letter-spacing:.28em;color:var(--gold);text-transform:uppercase;display:flex;align-items:center;gap:10px}
+  #menu .k::before{content:"";display:inline-block;width:28px;height:3px;background:var(--hot)}
+  #menu h1{margin:8px 0 6px;font-size:clamp(54px,8.2vw,116px);line-height:.88;letter-spacing:-.01em;text-shadow:0 10px 30px rgba(0,0,0,.5)}
   #menu h1 em{font-style:normal;color:var(--gold)}
-  #menu p{margin:0 0 22px;font-size:22px;letter-spacing:.06em;color:rgba(243,238,226,.78);max-width:34ch;font-weight:800}
-  #menu .keys{display:grid;grid-template-columns:auto auto;gap:6px 18px;font-size:19px;letter-spacing:.1em;text-transform:uppercase;color:rgba(243,238,226,.82);width:max-content;margin-bottom:26px}
+  #menu p{margin:0 0 18px;font-size:19px;letter-spacing:.05em;color:rgba(243,238,226,.76);max-width:40ch;font-weight:700}
+  #menu .keys{display:grid;grid-template-columns:repeat(2,auto auto);gap:4px 16px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:rgba(243,238,226,.72);width:max-content;margin-bottom:18px;background:rgba(10,12,16,.55);border:1px solid rgba(255,255,255,.08);border-radius:4px;padding:10px 14px}
   #menu .keys b{color:var(--gold);font-weight:800}
-  #menu .go{font-size:26px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink);background:var(--gold);padding:12px 22px 10px;width:max-content;animation:pulse 1.4s ease-in-out infinite}
-  @keyframes pulse{50%{background:var(--leaf)}}
+  #menu .go{font-size:22px;letter-spacing:.2em;text-transform:uppercase;color:#fff;background:linear-gradient(90deg,var(--hot),#ff2d1f);padding:13px 28px 11px;border-radius:4px;width:max-content;box-shadow:0 8px 28px rgba(225,6,0,.45);animation:pulse 1.8s ease-in-out infinite}
+  @keyframes pulse{50%{box-shadow:0 8px 36px rgba(255,210,63,.55);background:linear-gradient(90deg,#ff2d1f,var(--hot))}}
   /* loading screen: plain HTML + CSS so it paints before any script runs. The bar fill, shimmer and drifting stripes are compositor animations (transform), so they keep moving
      while the main thread is busy building the world. The same title as the menu, so the hand-over is seamless. */
   #loading{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 9vh 7vw;overflow:hidden;color:var(--cream);
@@ -175,23 +197,25 @@
   @media (hover:none){ .cCard:hover{transform:none} }
   @media (max-height:560px){
     /* in-race HUD: small and out of the thumbs' way */
-    #tl{left:max(12px,env(safe-area-inset-left));top:8px} #tl .t{font-size:13px} #tl small{display:none}
-    #tr{right:max(12px,env(safe-area-inset-right));top:6px;font-size:11px;line-height:1.25;letter-spacing:.05em} #tr span{font-size:14px}
-    #bottom{bottom:max(6px,env(safe-area-inset-bottom));gap:1px}
-    #row{gap:8px} #gear{font-size:28px;width:24px} #spd{font-size:46px;min-width:98px} #unit{font-size:10px;width:28px;padding-bottom:2px}
-    #lights{margin-bottom:1px} #lights b{width:16px;height:5px;border-radius:1px}
-    #ers{font-size:9px;gap:5px} #ers div{width:90px;height:4px}
-    #tyres{left:max(12px,env(safe-area-inset-left));bottom:64px;font-size:9px;letter-spacing:.1em} #tyres b{font-size:15px} #tyreBar{width:84px;height:4px;margin-top:2px}
-    #tyres small{font-size:7px;margin-top:1px;max-width:110px;line-height:1.15} #tyreC{width:16px;height:16px;line-height:11px;font-size:9px;border-width:2px;margin-right:5px}
+    #tl{left:max(12px,env(safe-area-inset-left));top:8px;padding:4px 8px} #tl .t{font-size:13px} #tl small{display:none}
+    #tr{right:max(12px,env(safe-area-inset-right));top:6px;font-size:10px;line-height:1.22;letter-spacing:.05em;padding:5px 9px;min-width:110px} #tr span{font-size:13px} #delta{font-size:11px}
+    #bottom{bottom:max(6px,env(safe-area-inset-bottom));gap:2px;padding:5px 12px 6px}
+    #row{gap:8px} .pedals{height:34px;gap:3px} .ped{width:5px} #gear{font-size:28px;width:24px} #spd{font-size:44px;min-width:92px} #unit{font-size:9px;width:26px;padding-top:12px}
+    #lights{margin-bottom:1px;gap:3px} #lights b{width:10px;height:4px;border-radius:1px}
+    #ers{font-size:9px;gap:5px} #ers div{min-width:74px;height:4px} #ers #ersPct{font-size:9px;min-width:24px}
+    #tyres{left:max(12px,env(safe-area-inset-left));bottom:64px;font-size:9px;letter-spacing:.08em;padding:5px 8px;min-width:116px} #tyres b{font-size:15px} #tyreTemp{font-size:9px;padding:1px 4px} #tyreBar{height:4px;margin-top:3px}
+    #tyres small{font-size:7px;margin-top:2px;max-width:110px;line-height:1.15} #tyreC{width:16px;height:16px;line-height:11px;font-size:9px;border-width:2px;margin-right:3px}
     #minimap{left:auto;right:max(12px,env(safe-area-inset-right));bottom:auto;top:78px;width:128px;height:52px}
-    #toast{font-size:17px;top:19%;letter-spacing:.06em}
-    body #rPos{top:4px} body #rPos b{font-size:26px} body #rPos b i{font-size:12px} body #rPos div{font-size:10px;margin-top:1px;letter-spacing:.14em} body #rPos small{font-size:8px;height:10px;margin-top:1px}
-    body #rSec{margin-top:2px;gap:3px} body #rSec i{font-size:8px;padding:1px 4px 1px;min-width:46px;border-bottom-width:2px}
-    body #rTower{left:max(12px,env(safe-area-inset-left));top:56px;width:148px;font-size:9px;letter-spacing:.02em}
-    body #rTower .r{height:14px;margin-bottom:1px;padding:0 4px 0 0} body #rTower .p{width:16px} body #rTower .c{height:10px;margin-right:4px;width:3px} body #rTower .g{font-size:8px}
-    body #rTower .t{width:12px;height:12px;line-height:7px;font-size:7px;border-width:2px;margin:0 3px 0 1px} body #rTower .hd{font-size:7px;padding:0 0 1px 2px} body #rTower .pn{font-size:8px} body #rTower .fl{width:6px;height:6px}
-    body #rRC{top:50px} body #rRC .m{font-size:10px;padding:2px 8px 1px;border-left-width:3px} body #rRC .m b{font-size:7px;margin-right:6px}
-    body #rMap{right:max(12px,env(safe-area-inset-right));bottom:auto;top:78px;width:84px;height:84px}
+    #toast{font-size:16px;top:19%;letter-spacing:.06em;padding:4px 12px}
+    #tlWarn{top:62px;padding:3px 9px} #tlWarn span{font-size:9px} #tlWarn div{width:96px;height:3px}
+    body #rPos{top:4px;padding:4px 10px 5px} body #rPos b{font-size:24px} body #rPos b i{font-size:11px} body #rPos div{font-size:9px;margin-top:1px;letter-spacing:.14em} body #rPos small{font-size:8px;height:9px;margin-top:1px}
+    body #rSec{margin-top:2px;gap:3px} body #rSec i{font-size:8px;padding:1px 4px 1px;min-width:44px;border-bottom-width:2px}
+    body #rTower{left:max(12px,env(safe-area-inset-left));top:56px;width:154px;font-size:9px;letter-spacing:.02em}
+    body #rTower .r{height:15px;padding:0 5px 0 0} body #rTower .p{width:16px;font-size:9px} body #rTower .c{height:10px;margin-right:4px;width:3px} body #rTower .g{font-size:8px}
+    body #rTower .t{width:12px;height:12px;line-height:7px;font-size:7px;border-width:2px;margin:0 3px 0 1px} body #rTower .hd{font-size:7px;padding:2px 5px} body #rTower .pn{font-size:8px} body #rTower .fl{width:6px;height:6px}
+    body #rRC{top:56px} body #rRC .m{font-size:10px;padding:2px 8px 2px;border-left-width:3px} body #rRC .m b{font-size:7px;margin-right:6px}
+    body #rMap{right:max(12px,env(safe-area-inset-right));bottom:auto;top:84px;width:84px;height:84px}
+    body #rRadar{bottom:86px;width:82px;height:82px}
     body #rLights{top:13%;gap:7px;padding:6px 9px;border-radius:7px} body #rLights i{width:24px;height:24px;box-shadow:inset 0 0 0 3px #121316}
     /* results + pause */
     body #rRes .box{min-width:0;width:min(680px,96vw);max-height:96vh;overflow:auto;padding:10px 14px 10px}
@@ -226,43 +250,36 @@
 <div id="hud">
   <div id="tl">
     <div class="t">FORMULA <i>RACING</i></div>
-    <small>W S throttle brake &nbsp; A D steer &nbsp; Space handbrake &nbsp; Shift boost &nbsp; C camera &nbsp; P pause &nbsp; F open field &nbsp; T circuits &nbsp; E engine sound &nbsp; G garage &nbsp; M mute &nbsp; - + volume &nbsp; Q quality &nbsp; R reset / recover</small>
+    <small>WASD drive &nbsp;·&nbsp; SHIFT boost &nbsp;·&nbsp; 1/2/3 tyres &nbsp;·&nbsp; C cam &nbsp;·&nbsp; L line &nbsp;·&nbsp; H aids &nbsp;·&nbsp; ESC menu</small>
   </div>
-  <div id="tr"><div><span id="lapLbl">LAP</span> <span id="lapT">0:00.0</span></div><div><span id="bestLbl">BEST</span> <span id="best">-</span></div><div>TOP <span id="top">0</span> KM/H</div><div class="coneRow"><span id="coneLbl">CONES</span> <span id="cones">0</span> / <span id="coneMax">0</span></div><div class="fieldOnly">COINS <span id="coins">0</span> / <span id="coinMax">0</span></div><div id="asstTag"></div></div>
+  <div id="tr"><div><span id="lapLbl">LAP</span> <span id="lapT">0:00.0</span></div><div id="delta"></div><div><span id="bestLbl">BEST</span> <span id="best">-</span></div><div>TOP <span id="top">0</span> KM/H</div><div class="coneRow"><span id="coneLbl">CONES</span> <span id="cones">0</span> / <span id="coneMax">0</span></div><div class="fieldOnly">COINS <span id="coins">0</span> / <span id="coinMax">0</span></div><div id="asstTag"></div></div>
+  <div id="tlWarn"><span>TRACK LIMITS</span><div><i id="tlWarnBar"></i></div></div>
   <div id="toast"></div>
   <canvas id="minimap" class="fieldOnly" width="372" height="152"></canvas>
-  <div id="tyres"><i id="tyreC">M</i>TYRES <b id="tyreV">100</b>%<div id="tyreBar"><i id="tyreI"></i></div><small id="tyreS">PIT LANE ON THE RIGHT OF THE START STRAIGHT</small></div>
+  <div id="tyres"><div class="tyHead"><i id="tyreC">M</i><span>TYRES</span> <b id="tyreV">100</b>%<span id="tyreTemp" class="opt">90°C</span></div><div id="tyreBar"><i id="tyreI"></i></div><small id="tyreS">PIT LANE · RIGHT OF START STRAIGHT</small></div>
   <div id="bottom">
-    <div id="ers"><b>BOOST</b><div><i id="ersI"></i></div><em>OVERTAKE</em></div>
+    <div id="ers"><b>ERS</b><div><i id="ersI"></i></div><span id="ersPct">100%</span><em>OVERTAKE</em></div>
     <div id="lights"></div>
-    <div id="row"><div id="gear">N</div><div id="spd">0</div><div id="unit">KM/H</div></div>
+    <div id="row"><div class="pedals"><span class="ped"><i id="brkBar"></i></span><span class="ped"><i id="thrBar"></i></span></div><div id="gear">N</div><div id="spd">0</div><div id="unit">KM/H</div></div>
   </div>
 </div>
 
 <div id="menu">
-  <div class="k">Formula racing / build 13</div>
+  <div class="k">Formula Racing // Grand Prix Series</div>
   <h1>Race<br><em>day.</em></h1>
-  <p>Up to nine rivals, five red lights, one chequered flag. Or practise alone first.</p>
+  <p>Nine AI rivals, five red lights, live pit strategy, ERS hybrid boost, and seven distinct circuits — or practice solo.</p>
   <div class="keys">
-    <b>W / S</b><span>Throttle, brake, reverse</span>
-    <b>A / D</b><span>Steer</span>
-    <b>Space</b><span>Handbrake, slide it</span>
-    <b>Shift</b><span>Boost: battery power (charges under braking)</span>
-    <b>1 2 3</b><span>Next tyres in the pit: soft, medium, hard</span>
-    <b>I</b><span>Timing tower: gap to leader / interval</span>
-    <b>C</b><span>Camera</span>
-    <b>P</b><span>Pause</span>
-    <b>R</b><span>Recover onto the track (in a race)</span>
-    <b>T</b><span>Choose the circuit</span>
-    <b>G</b><span>Garage: stats and livery</span>
-    <b>F</b><span>Open field: runway, ramps, boost</span>
-    <b>Pit</b><span>Right of the start straight: stop in box 5 for fresh tyres</span>
-    <b>L</b><span>Racing line: pale = flat out, yellow = lift, red = brake</span>
-    <b>H</b><span>Driving aids: off / low / high</span>
-    <b>Q</b><span>Graphics quality</span>
+    <b>W / S</b><span>Throttle &amp; brake</span>
+    <b>A / D</b><span>Steer (gamepad OK)</span>
+    <b>Shift</b><span>ERS boost / overtake</span>
+    <b>Space</b><span>Handbrake</span>
+    <b>1 2 3</b><span>Pit tyres (S / M / H)</span>
+    <b>I / C</b><span>Interval / camera</span>
+    <b>L / H</b><span>Racing line / aids</span>
+    <b>G / T / F</b><span>Garage / circuit / field</span>
   </div>
-  <div class="btns"><button id="openCircuit" type="button">Circuit</button><button id="openGarage" type="button">Garage / stats and colours</button><button id="openField" type="button">Open field / go flat out</button></div>
-  <div class="go"><span class="onKb">Press any key to start</span><span class="onTouch">Tap to start</span></div>
+  <div class="btns"><button id="openCircuit" type="button">Circuit</button><button id="openGarage" type="button">Garage &amp; Setup</button><button id="openField" type="button">Open Field</button></div>
+  <div class="go"><span class="onKb">Press any key to race</span><span class="onTouch">Tap to race</span></div>
 </div>
 
 <div id="garage">
@@ -281,7 +298,7 @@
 <div id="loading">
   <div class="ld-sweep"></div>
   <div class="ld-in">
-    <div class="ld-k">Formula racing / build 13</div>
+    <div class="ld-k">Formula Racing // Grand Prix Series</div>
     <div class="ld-title">Race<br><em>day.</em></div>
     <div class="ld-circuit" id="ldCircuit"></div>
     <div class="ld-bar"><i id="ldFill"></i></div>

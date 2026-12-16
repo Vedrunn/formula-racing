@@ -199,7 +199,39 @@
   }
 
   // ================= the car =================
-  let ductGeo = null;
+  let ductGeo = null, brakeRotorGeo = null;
+  const cmpTyreTexCache = {};
+  function paintTyreCanvas(cv, ringCol, label) {
+    const TW = cv.width, TH = cv.height, tx = cv.getContext('2d'), pts = TYRE_PTS(1, 1), n = pts.length, rg = W.mulberry(7);
+    tx.fillStyle = '#0d0d0d'; tx.fillRect(0, 0, TW, TH);
+    for (let j = 0; j < n - 1; j++) {
+      const rm = (pts[j][0] + pts[j + 1][0]) / 2, y0 = (1 - j / (n - 1)) * TH, y1 = (1 - (j + 1) / (n - 1)) * TH;
+      if (rm > 0.79 && rm < 0.86) { tx.fillStyle = ringCol; tx.fillRect(0, y1, TW, y0 - y1); }
+      else if (rm >= 0.86 && rm < 0.995) { tx.fillStyle = '#121212'; tx.fillRect(0, y1, TW, y0 - y1); } else if (rm >= 0.995) { tx.fillStyle = '#0a0a0a'; tx.fillRect(0, y1, TW, y0 - y1); }
+    }
+    tx.fillStyle = 'rgba(255,255,255,0.82)'; for (let k = 0; k < 4; k++) [[610, 22], [392, 22]].forEach((r) => tx.fillRect(k * (TW / 4) + TW * 0.044, r[0] * (TH / 1024), TW * 0.073, r[1] * (TH / 1024)));
+    { const line = label || 'SLICK  •  MEDIUM  •  C3  •  SLICK  •  RACE', col = 'rgba(238,234,222,0.88)';
+      [[700, false], [324, true]].forEach((p2) => [0.02, 0.52].forEach((u0) => {
+        tx.save(); tx.translate(TW * u0, p2[0] * (TH / 1024)); if (p2[1]) tx.rotate(PI); tx.scale(0.42, 1); tx.fillStyle = col; tx.textBaseline = 'middle'; tx.textAlign = 'left';
+        tx.font = '800 ' + Math.round(74 * (TH / 1024)) + 'px "Montserrat", "Fira Sans Extra Condensed", sans-serif';
+        tx.fillText(line, p2[1] ? -TW * 0.46 / 0.42 : 0, 0); tx.restore();
+      })); }
+    for (let i = 0; i < 260; i++) { const y = (440 + rg() * 145) * (TH / 1024), x0 = rg() * TW, len = (80 + rg() * 520) * (TW / 2048); tx.fillStyle = rg() < 0.7 ? 'rgba(70,70,74,' + (0.04 + rg() * 0.07) + ')' : 'rgba(0,0,0,' + (0.1 + rg() * 0.15) + ')'; tx.fillRect(x0, y, len, 1 + rg() * 2.5); }
+    { const id = tx.getImageData(0, 0, TW, TH), d = id.data; for (let i = 0; i < d.length; i += 4) { const g = (rg() - 0.5) * 7; d[i] += g; d[i + 1] += g; d[i + 2] += g; } tx.putImageData(id, 0, 0); }
+  }
+  const CMP_SPEC = {
+    S: { col: '#E10600', label: 'P-ZERO  •  SOFT  •  C4  •  P-ZERO  •  RACE' },
+    M: { col: '#FFD23F', label: 'P-ZERO  •  MEDIUM  •  C3  •  P-ZERO  •  RACE' },
+    H: { col: '#F3EEE2', label: 'P-ZERO  •  HARD  •  C1  •  P-ZERO  •  RACE' },
+  };
+  function compoundTyreTex(cmp) {
+    const k = CMP_SPEC[cmp] ? cmp : 'M';
+    if (cmpTyreTexCache[k]) return cmpTyreTexCache[k];
+    const lite = window.FR_LITE | 0, cv = mkCv(lite ? 1024 : 2048, lite ? 512 : 1024);
+    paintTyreCanvas(cv, CMP_SPEC[k].col, CMP_SPEC[k].label);
+    return (cmpTyreTexCache[k] = mkTex(cv));
+  }
+  W.compoundTyreTex = compoundTyreTex;
   // opts: { q: texture scale (default window.FR_TEXQ), share: another car whose tyre + rim textures are reused (the AI field) }
   W.makeCar = function (L, opts) {
     opts = opts || {}; const SH = opts.share || null;
@@ -209,7 +241,7 @@
     // FR: Q scales every livery canvas (2 = 4096 px along the car). The shader below only uses ratios, so it needs no change.
     const Q = opts.q || window.FR_TEXQ || 2;
     const Kt = (2048 * Q) / 5.8, cvS = mkCv(2048 * Q, 424 * Q), cvT = mkCv(2048 * Q, 848 * Q), cvB = mkCv(1024 * Q, 512 * Q), cvW = mkCv(1024 * Q, 256 * Q), cvH = mkCv(512 * Q, 256 * Q), cvTy = SH ? SH.canvases.tyre : mkCv(2048, 1024), cvR = SH ? SH.canvases.rim : mkCv(1024, 1024);
-    const cvSL = mkCv(2048 * Q, 424 * Q), vSL = mkView(cvSL, 'side', Kt), dT = mkView(mkCv(8, 8), 'top', Kt), dB = mkView(mkCv(8, 8), 'back', (1024 * Q) / 2.4), dW = mkView(mkCv(8, 8), 'wing', 1), dH = mkView(mkCv(8, 8), 'wing', 1); vSL.mirror = true;
+    const cvSL = mkCv(2048 * Q, 424 * Q), vSL = mkView(cvSL, 'side', Kt); vSL.mirror = true;
     const vS = mkView(cvS, 'side', Kt), vT = mkView(cvT, 'top', Kt), vB = mkView(cvB, 'back', (1024 * Q) / 2.4), vW = mkView(cvW, 'wing', 1), vH = mkView(cvH, 'wing', 1);
     const texSL = mkTex(cvSL), texS = mkTex(cvS), texT = mkTex(cvT), texB = mkTex(cvB), texW = mkTex(cvW), texH = mkTex(cvH), texTy = SH ? SH.mats.tyre.map : mkTex(cvTy), texR = SH ? SH.mats.rim.map : mkTex(cvR);
     // FR: rear LED matrix panel (dot grid; the game scales its HDR colour with braking)
@@ -225,26 +257,11 @@
     const trim = { ring: L.ring || '#d8201c', rimAcc: L.rimAcc || '#ffb300', rimRing: L.rimRing || null };
     const redraw = () => {
       const ringCol = trim.ring, rimAcc = trim.rimAcc;
-      PAINT[L.team](vS, vT, vB, vW, vH, L); PAINT[L.team](vSL, dT, dB, dW, dH, L);
+      PAINT[L.team](vS, vT, vB, vW, vH, L);
+      PAINT[L.team](vSL, null, null, null, null, Object.assign({}, L, { sideOnly: true }));
       if (!SH) {   // a car that shares another's tyre + rim textures leaves them alone
-      // tyre 2048x1024: rows along the profile (v, flipped), around the circumference (u). Compound band in the garage's tyre colour,
-      // moulded sidewall lettering (squashed along u: one px is ~2.5x longer around than across), tread scuffs, rubber grain.
-      const TW = cvTy.width, TH = cvTy.height, tx = cvTy.getContext('2d'), pts = TYRE_PTS(1, 1), n = pts.length, rg = W.mulberry(7); tx.fillStyle = '#0d0d0d'; tx.fillRect(0, 0, TW, TH);
-      for (let j = 0; j < n - 1; j++) {
-        const rm = (pts[j][0] + pts[j + 1][0]) / 2, y0 = (1 - j / (n - 1)) * TH, y1 = (1 - (j + 1) / (n - 1)) * TH;
-        if (rm > 0.79 && rm < 0.86) { tx.fillStyle = ringCol; tx.fillRect(0, y1, TW, y0 - y1); }
-        else if (rm >= 0.86 && rm < 0.995) { tx.fillStyle = '#121212'; tx.fillRect(0, y1, TW, y0 - y1); } else if (rm >= 0.995) { tx.fillStyle = '#0a0a0a'; tx.fillRect(0, y1, TW, y0 - y1); }
-      }
-      // wear dashes on the outer sidewall
-      tx.fillStyle = 'rgba(255,255,255,0.82)'; for (let k = 0; k < 4; k++) [[610, 22], [392, 22]].forEach((r) => tx.fillRect(k * 512 + 90, r[0], 150, r[1]));
-      // lettering: the same line twice per revolution on each sidewall (the far side is rotated 180 deg so it also reads upright from outside)
-      { const line = 'SLICK  •  SOFT  •  C3  •  SLICK  •  RACE', col = 'rgba(238,234,222,0.86)';
-        [[700, false], [324, true]].forEach((p2) => [0.02, 0.52].forEach((u0) => {
-          tx.save(); tx.translate(TW * u0, p2[0]); if (p2[1]) tx.rotate(PI); tx.scale(0.42, 1); tx.fillStyle = col; tx.textBaseline = 'middle'; tx.textAlign = 'left'; tx.font = '800 78px "Montserrat", "Fira Sans Extra Condensed", sans-serif'; tx.fillText(line, p2[1] ? -TW * 0.46 / 0.42 : 0, 0); tx.restore();
-        })); }
-      // tread: faint circumferential scuffs and a polished centre line
-      for (let i = 0; i < 260; i++) { const y = 440 + rg() * 145, x0 = rg() * TW, len = 80 + rg() * 520; tx.fillStyle = rg() < 0.7 ? 'rgba(70,70,74,' + (0.04 + rg() * 0.07) + ')' : 'rgba(0,0,0,' + (0.1 + rg() * 0.15) + ')'; tx.fillRect(x0, y, len, 1 + rg() * 2.5); }
-      { const id = tx.getImageData(0, 0, TW, TH), d = id.data; for (let i = 0; i < d.length; i += 4) { const g = (rg() - 0.5) * 7; d[i] += g; d[i + 1] += g; d[i + 2] += g; } tx.putImageData(id, 0, 0); }
+      paintTyreCanvas(cvTy, ringCol, 'P-ZERO  •  CUSTOM  •  SLICK  •  RACE');
+      const rg = W.mulberry(7);
       // rim cover (1024 px, drawn in 512-unit coordinates): blades, brushed finish, accent ring, hub nut with bolts, one marker wedge so the spin reads
       const rx = cvR.getContext('2d'); rx.setTransform(2, 0, 0, 2, 0, 0); rx.fillStyle = '#17171a'; rx.fillRect(0, 0, 512, 512); rx.save(); rx.translate(256, 256);
       const g0 = rx.createRadialGradient(0, 0, 10, 0, 0, 250); g0.addColorStop(0, '#3a3b40'); g0.addColorStop(0.7, '#202125'); g0.addColorStop(1, '#101012'); rx.fillStyle = g0; rx.beginPath(); rx.arc(0, 0, 250, 0, PI * 2); rx.fill();
@@ -299,6 +316,7 @@ float flakeAmt = 0.0;`).replace('#include <roughnessmap_fragment>', `#include <r
       led: new T.MeshBasicMaterial({ color: new T.Color(6, 0.2, 0.1) }),
       ledp: new T.MeshBasicMaterial({ map: texLed, color: new T.Color(4.2, 0.6, 0.4) }),
       exh: new T.MeshBasicMaterial({ color: new T.Color(2.6, 0.8, 0.25) }),
+      brakeGlow: new T.MeshBasicMaterial({ color: new T.Color(6.2, 1.35, 0.12), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }),
     };
     M.carbon.userData.env = 0.45; M.tyre.userData.env = 0.3; M.dark.userData.env = 0.3; M.visor.userData.env = 1.0; M.ti.userData.env = 0.9; M.wing.userData.env = L.env == null ? 0.85 : L.env;
     const parts = { paint: [], wing: [], carbon: [], ti: [], dark: [], led: [], ledp: [], exh: [], helmet: [], visor: [] };
@@ -416,14 +434,16 @@ float flakeAmt = 0.0;`).replace('#include <roughnessmap_fragment>', `#include <r
       return (ductGeo[k] = merge([[dr], [dcap], [sc]]));
     };
     const wheels = [], dgc = {}; const discGeoCached = (R) => dgc[R] || (dgc[R] = discGeo(R, 0.035));
+    if (!brakeRotorGeo) brakeRotorGeo = new T.RingGeometry(0.11, 0.195, 28);
     [[Wf, 1], [Wr, 0]].forEach(([wh, front]) => [1, -1].forEach((sd) => {
       const pivot = new T.Group(), spin = new T.Group(); pivot.position.set(wh.x, wh.r, wh.z * sd); pivot.add(spin); body.add(pivot);
       const ty = new T.Mesh(tyreGeo(wh.r, wh.w), M.tyre); ty.castShadow = ty.receiveShadow = true; spin.add(ty);
       [1, -1].forEach((fs) => { const d = new T.Mesh(discGeoCached(wh.r * 0.635), M.rim); d.position.z = fs * (wh.w / 2 - 0.058); if (fs < 0) d.rotation.y = PI; d.castShadow = true; spin.add(d); });
       const dm = new T.Mesh(duct(wh, front), M.carbon); dm.scale.z = sd; dm.castShadow = true; pivot.add(dm);
-      wheels.push({ pivot, spin, r: wh.r, front: !!front, sd });
+      const bg = new T.Mesh(brakeRotorGeo, M.brakeGlow); bg.position.z = -sd * (wh.w * 0.52); bg.visible = false; pivot.add(bg);
+      wheels.push({ pivot, spin, brake: bg, r: wh.r, front: !!front, sd });
     }));
-    root.traverse((o) => { if (o.isMesh && o.material !== M.led && o.material !== M.ledp && o.material !== M.exh) { o.castShadow = true; o.receiveShadow = true; } });
+    root.traverse((o) => { if (o.isMesh && o.material !== M.led && o.material !== M.ledp && o.material !== M.exh && o.material !== M.brakeGlow) { o.castShadow = true; o.receiveShadow = true; } });
     // FR: paint finish presets, switched live by the garage (no shader recompile: flake is a uniform)
     const FINISH = { gloss: { rough: 0.3, coat: 1, cr: 0.05, flake: 1, wrough: 0.32 }, satin: { rough: 0.5, coat: 0.35, cr: 0.35, flake: 0.55, wrough: 0.5 }, matte: { rough: 0.88, coat: 0.02, cr: 0.6, flake: 0.0, wrough: 0.9 } };   // coat stays >0 so the clearcoat shader define never changes
     const setFinish = (name) => {
@@ -431,7 +451,17 @@ float flakeAmt = 0.0;`).replace('#include <roughnessmap_fragment>', `#include <r
       paint.roughness = f.rough; paint.clearcoat = f.coat; paint.clearcoatRoughness = f.cr; uFlake.value = f.flake;
       M.wing.roughness = f.wrough; M.wing.clearcoat = f.coat; M.wing.clearcoatRoughness = f.cr;
     };
-    const car = { root, body, wheels, mats: M, redraw, trim, texLed, setFinish, meshes, canvases: { side: cvS, sideL: cvSL, top: cvT, back: cvB, wing: cvW, helmet: cvH, tyre: cvTy, rim: cvR } };
+    const setCompound = (cmp) => {
+      const tex = cmp ? compoundTyreTex(cmp) : texTy;
+      if (M.tyre.map !== tex) { M.tyre.map = tex; M.tyre.needsUpdate = true; }
+    };
+    const setBrakeHeat = (h) => {
+      const on = h > 0.04;
+      M.brakeGlow.opacity = on ? Math.min(1, h) * 0.95 : 0;
+      M.brakeGlow.color.setRGB(3.5 + 4.5 * h, 0.35 + 1.85 * h * h, 0.05 + 0.35 * h * h * h);
+      for (let i = 0; i < wheels.length; i++) if (wheels[i].brake) wheels[i].brake.visible = on;
+    };
+    const car = { root, body, wheels, mats: M, redraw, trim, texLed, setFinish, setCompound, setBrakeHeat, meshes, canvases: { side: cvS, sideL: cvSL, top: cvT, back: cvB, wing: cvW, helmet: cvH, tyre: cvTy, rim: cvR } };
     W.carList.push(car); return car;
   };
 

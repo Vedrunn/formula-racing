@@ -59,6 +59,46 @@
       look: { sun: [-0.78, 0.14, 0.6], sunCol: 0xff8f52, sunI: 2.4, hemi: [0x9486b8, 0x3a2b30, 0.46], fog: { col: 0xdb9d88, near: 260, far: 2700 }, exposure: 1.12, vig: 0.5, grade: 1.0,
         sky: { mid: [0.4, 0.31, 0.56], zen: [0.06, 0.08, 0.3], glow: [1.0, 0.34, 0.16], glow2: [1.0, 0.55, 0.28], glowK: 1.4, cloud: [0.44, 0.82, 0.9], cloudDark: [0.34, 0.24, 0.4], cloudLit: [1.7, 0.7, 0.42] } },
     },
+    {
+      id: 'ardennes', ref: 58.3, name: 'Ardennes Monza', tag: 'Spa × Monza / crisp morning',
+      desc: 'Monza\'s temple-of-speed chicane and sweeping Parabolica fused with Spa\'s climbing Eau Rouge sweep, Kemmel Straight, and Pouhon double-left.',
+      feat: ['Spa × Monza', 'Eau Rouge climb', 'Parabolica', 'High speed'],
+      ctrl: [[-60,0], [100,0], [280,0], [360,0], [400,8], [430,34], [450,68], [485,84], [555,88], [620,115], [665,168], [680,235], [660,305], [595,370], [490,430], [360,475], [220,505], [80,520], [-10,520], [-70,492], [-100,445], [-85,392], [-40,360], [20,345], [55,305], [40,255], [-20,225], [-115,225], [-210,255], [-300,290], [-380,275], [-435,225], [-455,155], [-440,85], [-395,32], [-325,6], [-240,0], [-150,0], [-105,0]],
+      hills: [[635, 220, 26, 130, 120], [280, 480, 12, 140, 85], [-100, 250, -6, 95, 70], [820, 240, 32, 130, 150], [260, 740, 26, 160, 110], [-610, 240, 24, 120, 130], [220, -320, 20, 150, 95]], near: 3,
+      humps: [[820, 1.4, 32]],
+      stands: [[195, -1], [1410, -1]],
+      paddy: { a: 0.08, b: 0.35, keep: 0.5 },
+      trees: { k: 1.55, avenue: 0.12, grove: 0.32, stand: 0.88, singles: 220 },
+      look: { sun: [0.68, 0.38, -0.62], sunCol: 0xfff0d4, sunI: 2.9, hemi: [0xb9d6f4, 0x3b4836, 0.58], fog: { col: 0xc8d8e6, near: 260, far: 2800 }, exposure: 1.02, vig: 0.38, grade: 0.65,
+        sky: { mid: [0.24, 0.46, 0.84], zen: [0.03, 0.14, 0.48], glow: [0.95, 0.72, 0.42], glow2: [1.0, 0.85, 0.6], glowK: 0.95, cloud: [0.48, 0.84, 0.82], cloudDark: [0.6, 0.66, 0.76], cloudLit: [1.6, 1.48, 1.32] } },
+    },
+    {
+      id: 'suzukaco', ref: 61.8, name: 'Suzuka Harbor', tag: 'Suzuka × Monaco / Riviera afternoon',
+      desc: 'Suzuka\'s rhythmic Esses, 90° figure-eight flyover, and 130R fused with Monaco\'s tight Fairmont Hairpin and Swimming Pool flick.',
+      feat: ['Suzuka × Monaco', 'Crossover bridge', 'Esses', 'Hairpin'],
+      ctrl: [[-60,0], [100,0], [280,0], [355,0], [410,18], [448,60], [452,115], [418,165], [372,200], [355,250], [385,300], [435,345], [440,405], [395,445], [320,445], [240,415], [165,392], [100,390], [35,390], [-35,390], [-115,390], [-190,405], [-245,445], [-255,500], [-220,550], [-150,575], [-65,585], [20,575], [80,535], [102,465], [100,390], [98,315], [80,250], [30,205], [-45,190], [-125,205], [-210,195], [-290,165], [-345,115], [-360,55], [-330,14], [-260,0], [-150,0], [-105,0]],
+      hills: [[415, 240, 11, 110, 125], [-190, 500, 10, 95, 85], [680, 260, 26, 125, 130], [-520, 420, 24, 120, 120], [140, 820, 26, 170, 95], [160, -320, 18, 150, 85]], near: 2,
+      humps: [],
+      bridge: { upper: 2, rise: 7.4, lowerDip: 2.2, ramp: 145, half: 26 },
+      stands: [[220, -1], [950, -1]],
+      paddy: { a: 0.22, b: 0.55, keep: 0.65 },
+      trees: { k: 1.05, avenue: 0.28, grove: 0.55, stand: 0.72, singles: 135 },
+      look: { sun: [-0.42, 0.58, -0.7], sunCol: 0xffe9c2, sunI: 3.1, hemi: [0xc4def8, 0x4c4838, 0.62], fog: { col: 0xd6e1ea, near: 420, far: 3600 }, exposure: 1.0, vig: 0.36, grade: 0.68,
+        sky: { mid: [0.22, 0.52, 0.9], zen: [0.02, 0.16, 0.56], glow: [0.85, 0.62, 0.32], glow2: [1.0, 0.82, 0.52], glowK: 0.85, cloud: [0.54, 0.88, 0.72], cloudDark: [0.68, 0.74, 0.84], cloudLit: [1.55, 1.48, 1.38] } },
+    },
+    {
+      id: 'intercota', ref: 60.2, name: 'Austin Interlagos', tag: 'COTA × Interlagos / golden sunset',
+      desc: 'COTA\'s blind uphill Turn 1 climb and triple-apex stadium sweep paired with Interlagos\'s plunging Senna S, Curva do Sol, and uphill run to the line.',
+      feat: ['COTA × Interlagos', 'Blind T1 climb', 'Senna S', 'Stadium'],
+      ctrl: [[-60,0], [100,0], [280,0], [370,0], [430,12], [472,48], [482,102], [455,150], [400,172], [325,178], [260,200], [215,245], [205,305], [240,355], [310,395], [370,445], [385,510], [345,570], [265,600], [150,605], [20,590], [-95,565], [-185,515], [-235,445], [-230,370], [-175,320], [-100,300], [-40,265], [-35,210], [-95,175], [-185,180], [-275,215], [-360,215], [-420,170], [-435,100], [-405,38], [-340,6], [-250,0], [-150,0], [-105,0]],
+      hills: [[465, 90, 26, 100, 95], [210, 290, -8, 85, 85], [-190, 480, 14, 110, 100], [690, 240, 24, 120, 130], [200, 840, 26, 170, 95], [-590, 260, 24, 120, 130], [180, -320, 20, 150, 90]], near: 3,
+      humps: [[1020, 1.3, 36]],
+      stands: [[235, -1], [1160, -1]],
+      paddy: { a: 0.14, b: 0.45, keep: 0.55 },
+      trees: { k: 0.95, avenue: 0.18, grove: 0.5, stand: 0.72, singles: 130 },
+      look: { sun: [-0.82, 0.2, -0.54], sunCol: 0xffa45e, sunI: 2.75, hemi: [0xb8a2c8, 0x4a3528, 0.5], fog: { col: 0xdca88a, near: 300, far: 3000 }, exposure: 1.06, vig: 0.45, grade: 0.92,
+        sky: { mid: [0.42, 0.36, 0.62], zen: [0.06, 0.1, 0.34], glow: [1.0, 0.42, 0.18], glow2: [1.0, 0.64, 0.32], glowK: 1.35, cloud: [0.46, 0.84, 0.86], cloudDark: [0.42, 0.3, 0.42], cloudLit: [1.72, 0.82, 0.46] } },
+    },
   ];
 
   // ---- pick: ?circuit=id wins (tests, links), else the saved choice, else Amber Valley
@@ -91,32 +131,34 @@
   // ---- picker UI
   const css = document.createElement('style');
   css.textContent = `
-  #circuits{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;justify-content:center;padding:4vh 5vw;background:radial-gradient(120% 90% at 70% 0%,rgba(26,42,17,.96) 0%,rgba(8,12,8,.97) 55%,#050705 100%);overflow:auto}
+  #circuits{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;justify-content:center;padding:4vh 5vw;background:radial-gradient(120% 90% at 75% 0%,rgba(22,30,42,.95) 0%,rgba(8,10,14,.97) 55%,#05070a 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);overflow:auto;font-variant-numeric:tabular-nums}
   #circuits.open{display:flex}
-  #circuits h2{margin:0 0 4px;font-size:clamp(38px,5.4vw,70px);line-height:.9;letter-spacing:.01em}
+  #circuits h2{margin:0 0 4px;font-size:clamp(36px,5vw,66px);line-height:.9;letter-spacing:.01em}
   #circuits h2 em{font-style:normal;color:var(--gold)}
-  #circuits .sub{font-size:16px;letter-spacing:.2em;color:rgba(243,238,226,.6);text-transform:uppercase;margin:0 0 22px}
-  #cGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;max-width:1500px}
-  .cCard{position:relative;display:flex;flex-direction:column;text-align:left;font:inherit;font-weight:800;color:var(--cream);background:rgba(243,238,226,.06);border:1px solid rgba(243,238,226,.16);cursor:pointer;padding:0;overflow:hidden;transition:transform .15s,background .15s,border-color .15s}
-  .cCard:hover,.cCard:focus-visible{background:rgba(243,238,226,.12);transform:translateY(-3px);outline:none}
-  .cCard.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
-  .cCard canvas{display:block;width:100%;aspect-ratio:16/10;background:rgba(0,0,0,.28)}
-  .cCard .sky{height:7px}
-  .cCard .in{padding:12px 16px 16px}
-  .cCard .nm{font-size:26px;letter-spacing:.04em;line-height:1}
-  .cCard .tg{margin-top:5px;font-size:14px;letter-spacing:.16em;color:var(--gold);text-transform:uppercase}
-  .cCard .st{display:flex;gap:16px;margin:10px 0 8px;font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:rgba(243,238,226,.82)}
-  .cCard .st b{display:block;font-size:24px;color:var(--cream);letter-spacing:.02em}
-  .cCard .ds{font-size:14px;letter-spacing:.03em;line-height:1.28;color:rgba(243,238,226,.62);font-weight:700;min-height:5.2em}
-  .cCard .ft{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-  .cCard .ft i{font-style:normal;font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:4px 8px 3px;background:rgba(56,217,107,.16);border:1px solid rgba(56,217,107,.5);color:var(--leaf)}
-  .cCard .cur{position:absolute;right:10px;top:10px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;background:var(--gold);color:var(--ink);padding:4px 8px 3px;display:none}
+  #circuits .sub{font-size:15px;letter-spacing:.2em;color:rgba(243,238,226,.58);text-transform:uppercase;margin:0 0 22px}
+  #cGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:16px;max-width:1500px}
+  .cCard{position:relative;display:flex;flex-direction:column;text-align:left;font:inherit;font-weight:800;color:var(--cream);background:linear-gradient(180deg,rgba(22,25,33,.82),rgba(12,14,19,.88));border:1px solid rgba(255,255,255,.12);border-radius:6px;cursor:pointer;padding:0;overflow:hidden;transition:transform .16s,background .16s,border-color .16s,box-shadow .16s}
+  .cCard:hover,.cCard:focus-visible{background:linear-gradient(180deg,rgba(30,34,44,.9),rgba(16,19,26,.94));border-color:rgba(255,255,255,.28);transform:translateY(-4px);box-shadow:0 16px 36px rgba(0,0,0,.5);outline:none}
+  .cCard.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset,0 14px 32px rgba(0,0,0,.45)}
+  .cCard canvas{display:block;width:100%;aspect-ratio:16/10;background:rgba(0,0,0,.32)}
+  .cCard .sky{height:5px}
+  .cCard .in{padding:14px 16px 16px}
+  .cCard .nm{font-size:25px;letter-spacing:.03em;line-height:1}
+  .cCard .tg{margin-top:5px;font-size:12px;letter-spacing:.18em;color:var(--gold);text-transform:uppercase}
+  .cCard .st{display:flex;gap:14px;margin:10px 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:rgba(243,238,226,.65);flex-wrap:wrap}
+  .cCard .st b{display:block;font-size:21px;color:var(--cream);letter-spacing:.02em}
+  .cCard .st .rec b{color:var(--leaf)}
+  .cCard .st .pod b{color:var(--gold)}
+  .cCard .ds{font-size:13px;letter-spacing:.02em;line-height:1.32;color:rgba(243,238,226,.6);font-weight:700;min-height:4.8em}
+  .cCard .ft{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+  .cCard .ft i{font-style:normal;font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:3px 7px 2px;border-radius:2px;background:rgba(56,217,107,.12);border:1px solid rgba(56,217,107,.38);color:var(--leaf)}
+  .cCard .cur{position:absolute;right:10px;top:10px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;background:var(--gold);color:var(--ink);padding:4px 8px 3px;border-radius:2px;display:none}
   .cCard.on .cur{display:block}
-  #cFoot{display:flex;gap:18px;align-items:center;margin-top:20px;font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:rgba(243,238,226,.6)}
-  #cClose{font:inherit;font-weight:800;font-size:18px;letter-spacing:.14em;text-transform:uppercase;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.25);padding:9px 18px 7px;cursor:pointer}
-  #cClose:hover{background:rgba(243,238,226,.18)}
-  #openCircuit{display:block;padding:9px 18px 7px;font-size:20px;width:max-content;background:rgba(232,80,26,.16);border-color:var(--hot);font:inherit;font-weight:800;color:var(--cream);border:1px solid var(--hot);cursor:pointer;letter-spacing:.14em;text-transform:uppercase;font-size:20px}
-  #openCircuit:hover{background:rgba(232,80,26,.32)}
+  #cFoot{display:flex;gap:18px;align-items:center;margin-top:20px;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:rgba(243,238,226,.55)}
+  #cClose{font:inherit;font-weight:800;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:var(--cream);background:rgba(243,238,226,.07);border:1px solid rgba(243,238,226,.22);border-radius:4px;padding:9px 18px 7px;cursor:pointer}
+  #cClose:hover{background:rgba(243,238,226,.16)}
+  #openCircuit{display:block;padding:9px 18px 8px;font:inherit;font-weight:800;font-size:17px;width:max-content;background:rgba(225,6,0,.18);color:var(--cream);border:1px solid rgba(225,6,0,.65);border-radius:4px;cursor:pointer;letter-spacing:.14em;text-transform:uppercase;transition:background .15s,border-color .15s}
+  #openCircuit:hover{background:rgba(225,6,0,.35);border-color:var(--hot)}
   `;
   document.head.appendChild(css);
 
@@ -143,10 +185,14 @@
     root = document.createElement('div'); root.id = 'circuits';
     root.innerHTML = '<h2>Choose your <em>circuit.</em></h2><p class="sub">Same car, same pit lane, different lap. The choice is remembered. The world reloads when you pick.</p><div id="cGrid"></div><div id="cFoot"><button id="cClose" type="button">Close (Esc)</button><span>Arrows / click to choose, Enter to go</span></div>';
     document.body.appendChild(root); grid = root.querySelector('#cGrid');
+    const fmtLap = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
     LIST.forEach((c, i) => {
       const s = measure(c), b = document.createElement('button'); b.type = 'button'; b.className = 'cCard' + (c === current ? ' on' : ''); b.dataset.i = i;
       const sk = c.look.sky || {}, fogc = css2(c.look.fog.col), mid = rgb(sk.mid || [0.30, 0.46, 0.80]), zen = rgb(sk.zen || [0.045, 0.14, 0.42]);
-      b.innerHTML = '<canvas></canvas><div class="sky" style="background:linear-gradient(90deg,' + zen + ',' + mid + ',' + fogc + ',' + css2(c.look.sunCol) + ')"></div><div class="in"><div class="nm">' + c.name + '</div><div class="tg">' + c.tag + '</div><div class="st"><span><b>' + (s.len / 1000).toFixed(2) + '</b>km</span><span><b>' + s.corners + '</b>corners</span></div><div class="ds">' + c.desc + '</div><div class="ft">' + c.feat.map((f) => '<i>' + f + '</i>').join('') + '</div></div><div class="cur">Current</div>';
+      let bestLap = 0, bestPod = 99;
+      try { bestLap = +localStorage.getItem('fr.best.' + c.id) || 0; bestPod = +localStorage.getItem('fr.podium.' + c.id) || 99; } catch (e) {}
+      const recHtml = (bestLap ? '<span class="rec"><b>' + fmtLap(bestLap) + '</b>best</span>' : '') + (bestPod < 99 ? '<span class="pod"><b>P' + bestPod + '</b>finish</span>' : '');
+      b.innerHTML = '<canvas></canvas><div class="sky" style="background:linear-gradient(90deg,' + zen + ',' + mid + ',' + fogc + ',' + css2(c.look.sunCol) + ')"></div><div class="in"><div class="nm">' + c.name + '</div><div class="tg">' + c.tag + '</div><div class="st"><span><b>' + (s.len / 1000).toFixed(2) + '</b>km</span><span><b>' + s.corners + '</b>turns</span>' + recHtml + '</div><div class="ds">' + c.desc + '</div><div class="ft">' + c.feat.map((f) => '<i>' + f + '</i>').join('') + '</div></div><div class="cur">Current</div>';
       grid.appendChild(b); cards.push(b); drawOutline(b.querySelector('canvas'), c);
       b.addEventListener('click', (e) => { e.stopPropagation(); pick(i); });
     });

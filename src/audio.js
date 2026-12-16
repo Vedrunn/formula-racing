@@ -9,7 +9,7 @@
 window.FRAudio = function (U) {
   'use strict';
   const { rnd, clamp } = U;
-  let ctx = null, bus = null, out = null, an = null, nbuf = null, revSend = null, slapSend = null, lastT = 0, burbleAcc = 0;
+  let ctx = null, bus = null, out = null, an = null, nbuf = null, revSend = null, slapSend = null, lastT = 0, burbleAcc = 0, gravelAcc = 0;
   const forced = /[?&]mute\b/.test(window.location.search);
   const store = { get(k, d) { try { const v = window.localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* private mode: fine */ } } };
   let muted = forced || store.get('fr.muted', '0') === '1', vol = clamp(parseFloat(store.get('fr.vol', '0.5')), 0, 1);
@@ -120,10 +120,22 @@ window.FRAudio = function (U) {
     const cl = ctx.createOscillator(); cl.frequency.value = 0.23; const clg = gainNode(260); cl.connect(clg); clg.connect(E.cb.frequency); cl.start();
     // wall scrape
     E.sb = filt('bandpass', 2600, 3); E.sg = gainNode(0); loopNoise().connect(E.sb); E.sb.connect(E.sg); E.sg.connect(bus); E.sg.connect(revSend); E.sg.connect(slapSend);
-    // rival cars: two voices for the nearest AI engines (harmonic wave -> lowpass -> gain -> pan -> bus + reverb). Pitch carries the Doppler shift.
-    { const pw = ctx.createPeriodicWave(new Float32Array(14), Float32Array.from({ length: 14 }, (_, n) => (n ? 1 / Math.pow(n, 1.15) : 0)));
-      E.tr = [0, 1].map(() => { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = filt('lowpass', 1800, 0.7), g = gainNode(0), pn = ctx.createStereoPanner(), w = gainNode(0.6);
-        o.setPeriodicWave(pw); o2.setPeriodicWave(pw); const g2 = gainNode(0.35); o.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(pn); pn.connect(bus); g.connect(w); w.connect(revSend); o.start(); o2.start(); return { o, o2, lp, g, pn }; }); }
+    // turbocharger / MGU-H spool whistle (spools smoothly with throttle & revs)
+    E.turbo = ctx.createOscillator(); E.turbo.type = 'sine'; E.turbo.frequency.value = 2400; E.turboG = gainNode(0); E.turbo.connect(E.turboG); E.turboG.connect(bus); E.turbo.start();
+    E.turboAir = filt('bandpass', 3600, 4.5); E.turboAirG = gainNode(0); loopNoise().connect(E.turboAir); E.turboAir.connect(E.turboAirG); E.turboAirG.connect(bus);
+    // straight-cut F1 gearbox transmission whine (speed + load linked, crispest in Halo cam)
+    E.gear = ctx.createOscillator(); E.gear.type = 'triangle'; E.gear.frequency.value = 600; E.gearBp = filt('bandpass', 950, 2.2); E.gearG = gainNode(0); E.gear.connect(E.gearBp); E.gearBp.connect(E.gearG); E.gearG.connect(bus); E.gear.start();
+    // MGU-K electric hybrid boost deploy & regenerative braking whine
+    E.ers = ctx.createOscillator(); E.ers.type = 'sine'; E.ers.frequency.value = 900;
+    E.ers2 = ctx.createOscillator(); E.ers2.type = 'triangle'; E.ers2.frequency.value = 1350;
+    E.ersLp = filt('bandpass', 1800, 1.4); E.ersG = gainNode(0); const e2g = gainNode(0.32);
+    E.ers.connect(E.ersLp); E.ers2.connect(e2g); e2g.connect(E.ersLp); E.ersLp.connect(E.ersG); E.ersG.connect(bus); E.ers.start(); E.ers2.start();
+    // gravel trap crunch layer (coarse mid-high stone rumble, separate from soft grass)
+    E.grvBp = filt('bandpass', 720, 0.9); E.grvG = gainNode(0); loopNoise().connect(E.grvBp); E.grvBp.connect(E.grvG); E.grvG.connect(bus);
+    // rival cars: three voices for the nearest AI engines (harmonic wave -> formant -> lowpass -> gain -> pan -> bus + reverb). Pitch carries the Doppler shift.
+    { const pw = ctx.createPeriodicWave(new Float32Array(16), Float32Array.from({ length: 16 }, (_, n) => (n ? 1 / Math.pow(n, 1.08) : 0)));
+      E.tr = [0, 1, 2].map(() => { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = filt('lowpass', 2200, 0.7), pk = filt('peaking', 1100, 2.0), g = gainNode(0), pn = ctx.createStereoPanner(), w = gainNode(0.55);
+        pk.gain.value = 4; o.setPeriodicWave(pw); o2.setPeriodicWave(pw); const g2 = gainNode(0.38); o.connect(pk); o2.connect(g2); g2.connect(pk); pk.connect(lp); lp.connect(g); g.connect(pn); pn.connect(bus); g.connect(w); w.connect(revSend); o.start(); o2.start(); return { o, o2, lp, g, pn }; }); }
   }
   function burst(f0, f1, dur, gain, type = 'lowpass', q = 0.7, wet = 0.25, sl = 0) {
     if (!ctx) return; const s = ctx.createBufferSource(); s.buffer = nbuf; s.loop = true;
@@ -183,43 +195,92 @@ window.FRAudio = function (U) {
     },
     update(s) {
       if (!ctx) return; if (demo) { const k = (now() - demo.t0) / demo.dur; if (k >= 1) demo = null; else s = Object.assign({}, s, demoState(k), { menu: false, sp: 0.6, shiftT: 0, slip: 0, scrape: 0 }); }
-      const t = now(), dtA = clamp(t - lastT, 0, 0.1), fire = s.rpm / 20, thr = s.thr, sp = s.sp, duck = s.shiftT > 0 ? 0.4 : 1; lastT = t;
-      E.main.frequency.setTargetAtTime(fire, t, 0.025); E.bark.frequency.setTargetAtTime(fire * 2.004, t, 0.025); E.sub.frequency.setTargetAtTime(fire * 0.5, t, 0.03);
-      E.whine.frequency.setTargetAtTime(1500 + s.rpm * 0.13, t, 0.05); E.whineGain.gain.setTargetAtTime((0.006 + 0.016 * thr) * clamp((s.rpm - 6000) / 6000), t, 0.08);
-      E.g.gain.setTargetAtTime((0.075 + 0.1 * thr) * duck * (s.menu ? 0.5 : 1) * (1 - 0.38 * (voice > 0 && E.real.ready && !s.menu ? clamp((s.rpm - 6500) / 3500) : 0)), t, 0.09);   // the recording carries part of the sound once it is in
-      E.lp.frequency.setTargetAtTime(900 + s.rpm * 0.26 * (0.45 + 0.55 * thr) + thr * 2600, t, 0.1);   // opens on throttle, darker on lift
-      E.ng.gain.setTargetAtTime(0.003 + sp * 0.01 + thr * 0.008, t, 0.08); E.nb.frequency.setTargetAtTime(700 + s.rpm * 0.1, t, 0.08);
-      E.tg.gain.setTargetAtTime(s.slip * 0.075, t, 0.05); E.tb.frequency.setTargetAtTime(1500 + s.slip * 400 + sp * 500, t, 0.06);
-      E.wg.gain.setTargetAtTime(Math.pow(sp, 1.5) * 0.07, t, 0.15); E.wl.frequency.setTargetAtTime(260 + sp * 600, t, 0.15);
-      E.gg.gain.setTargetAtTime((s.grass ? 1 : 0) * clamp(sp * 1.5) * 0.12, t, 0.08); E.sg.gain.setTargetAtTime(s.scrape * 0.07, t, 0.04);
+      const t = now(), dtA = clamp(t - lastT, 0, 0.1), fire = s.rpm / 20, thr = s.thr, sp = s.sp, duck = s.shiftT > 0 ? 0.35 : 1, onboard = s.cam === 1 ? 1 : 0; lastT = t;
+      E.main.frequency.setTargetAtTime(fire, t, 0.022); E.bark.frequency.setTargetAtTime(fire * 2.004, t, 0.022); E.sub.frequency.setTargetAtTime(fire * 0.5, t, 0.028);
+      E.whine.frequency.setTargetAtTime(1500 + s.rpm * 0.13, t, 0.05); E.whineGain.gain.setTargetAtTime((0.006 + 0.016 * thr) * clamp((s.rpm - 6000) / 6000) * (onboard ? 1.25 : 1), t, 0.08);
+      E.g.gain.setTargetAtTime((0.075 + 0.105 * thr) * duck * (s.menu ? 0.5 : 1) * (1 - 0.38 * (voice > 0 && E.real.ready && !s.menu ? clamp((s.rpm - 6500) / 3500) : 0)), t, 0.08);   // the recording carries part of the sound once it is in
+      E.lp.frequency.setTargetAtTime(900 + s.rpm * 0.27 * (0.45 + 0.55 * thr) + thr * (onboard ? 3100 : 2600), t, 0.09);   // opens on throttle, darker on lift
+      E.ng.gain.setTargetAtTime((0.003 + sp * 0.01 + thr * 0.009) * (onboard ? 1.35 : 1), t, 0.08); E.nb.frequency.setTargetAtTime(750 + s.rpm * 0.11, t, 0.08);
+      E.tg.gain.setTargetAtTime(s.slip * 0.082, t, 0.045); E.tb.frequency.setTargetAtTime(1500 + s.slip * 420 + sp * 520, t, 0.06);
+      // wind rush + slipstream aerodynamic buffeting
+      const draft = s.draft || 0;
+      E.wg.gain.setTargetAtTime((Math.pow(sp, 1.5) * 0.072 + draft * sp * 0.045) * (s.menu ? 0 : 1), t, 0.12);
+      E.wl.frequency.setTargetAtTime(260 + sp * 640 + draft * 260, t, 0.12);
+      // grass vs gravel trap rumble
+      const grv = s.gravel ? 1 : 0;
+      E.gg.gain.setTargetAtTime((s.grass ? 1 : 0) * clamp(sp * 1.5) * (grv ? 0.16 : 0.11), t, 0.07);
+      E.grvG.gain.setTargetAtTime(grv * clamp(sp * 1.6) * 0.13, t, 0.05);
+      if (grv && sp > 0.12 && !s.menu) {
+        gravelAcc += dtA * 22 * clamp(sp * 2);
+        while (gravelAcc >= 1) { gravelAcc -= 1; burst(rnd(1600, 3800), rnd(500, 1100), rnd(0.025, 0.055), rnd(0.025, 0.055), 'bandpass', 2.4, 0.15); }
+      } else gravelAcc = 0;
+      E.sg.gain.setTargetAtTime(s.scrape * 0.08, t, 0.04);
+      // turbocharger spool (lagged behind throttle for authentic turbo rise & fall)
+      const rpm01 = clamp((s.rpm - 4500) / 10000), boostLoad = clamp(thr * 0.75 + (s.deploy ? 0.3 : 0));
+      E.turbo.frequency.setTargetAtTime(1900 + rpm01 * 2400 + boostLoad * 700, t, 0.22);
+      E.turboG.gain.setTargetAtTime((s.menu ? 0 : 1) * (0.004 + 0.011 * boostLoad) * rpm01 * (onboard ? 1.35 : 0.9), t, 0.2);
+      E.turboAir.frequency.setTargetAtTime(2800 + rpm01 * 2600, t, 0.18);
+      E.turboAirG.gain.setTargetAtTime((s.menu ? 0 : 1) * 0.012 * boostLoad * rpm01, t, 0.18);
+      // straight-cut F1 gearbox whine
+      const gHz = 420 + sp * 1180 + (s.gear || 1) * 55;
+      E.gear.frequency.setTargetAtTime(gHz, t, 0.04); E.gearBp.frequency.setTargetAtTime(gHz * 1.15, t, 0.05);
+      E.gearG.gain.setTargetAtTime((s.menu ? 0 : 1) * clamp(sp * 1.4) * (0.01 + 0.012 * thr) * (onboard ? 1.65 : 0.85) * duck, t, 0.06);
+      // MGU-K electric deploy / regen harvest whine
+      const dep = s.deploy ? 1 : 0, harv = !dep && s.harvest ? 1 : 0;
+      const ersHz = dep ? 820 + sp * 1350 + (s.otm ? 220 : 0) : 520 + sp * 950;
+      E.ers.frequency.setTargetAtTime(ersHz, t, 0.05); E.ers2.frequency.setTargetAtTime(ersHz * 1.5, t, 0.05); E.ersLp.frequency.setTargetAtTime(ersHz * 1.3, t, 0.06);
+      E.ersG.gain.setTargetAtTime((s.menu ? 0 : 1) * (dep ? (s.otm ? 0.036 : 0.026) : harv ? 0.014 * clamp(sp * 1.5) : 0) * (onboard ? 1.3 : 1), t, 0.06);
       // formants open with the throttle
       [0.34, 0.22, 0.12].forEach((b, i) => E.fm[i].gain.setTargetAtTime(b * (0.35 + 0.65 * thr) * (s.menu ? 0.6 : 1), t, 0.1));
       // rev limiter: the notch flutter bites in near the top of the range
       const lim = s.rpm > 14500 && thr > 0.5; E.flut.gain.setTargetAtTime(lim ? 0.85 : 1, t, 0.02); E.fa.gain.setTargetAtTime(lim ? 0.15 : 0, t, 0.02);
       // overrun burble: lifting off at high revs, the exhaust crackles
       if (!s.menu && thr < 0.2 && s.rpm > 8500 && sp > 0.25) {
-        burbleAcc += dtA * 13 * clamp((s.rpm - 8500) / 5000);
-        while (burbleAcc >= 1) { burbleAcc -= 1; if (Math.random() < 0.55) burst(rnd(600, 1500), rnd(150, 300), rnd(0.04, 0.09), rnd(0.03, 0.07), 'bandpass', 1.5, 0.3); }
+        burbleAcc += dtA * 14 * clamp((s.rpm - 8500) / 5000);
+        while (burbleAcc >= 1) { burbleAcc -= 1; if (Math.random() < 0.58) burst(rnd(650, 1650), rnd(140, 290), rnd(0.035, 0.085), rnd(0.032, 0.072), 'bandpass', 1.6, 0.3); }
       } else burbleAcc = 0;
       // kerbs (stripes are 2.6 m long, so the pulse rate is speed / 2.6) and crowd
       const spd = s.spd || 0, kk = (s.kerb || 0) * clamp(spd / 25);
-      E.ko.frequency.setTargetAtTime(clamp(spd / 2.6, 5, 30), t, 0.05); E.kg.gain.setTargetAtTime(kk * 0.11, t, 0.04); E.kng.gain.setTargetAtTime(kk * 0.09, t, 0.04);
-      E.cg.gain.setTargetAtTime((s.menu ? 0 : 1) * (s.crowd || 0) * 0.045, t, 0.35);
+      E.ko.frequency.setTargetAtTime(clamp(spd / 2.6, 5, 32), t, 0.04); E.kg.gain.setTargetAtTime(kk * 0.125, t, 0.035); E.kng.gain.setTargetAtTime(kk * 0.1, t, 0.035);
+      E.cg.gain.setTargetAtTime((s.menu ? 0 : 1) * (s.crowd || 0) * 0.048, t, 0.35);
       // squeal whistle (FM pair), only once the tyres really let go
       const sf = 900 + sp * 600 + s.slip * 250; E.sq.forEach((v) => { v.c.frequency.setTargetAtTime(sf * v.r, t, 0.05); v.m.frequency.setTargetAtTime(sf * v.r * 0.5, t, 0.05); });
-      E.sqg.gain.setTargetAtTime(clamp((s.slip - 0.28) / 0.5) * 0.05, t, 0.05);
+      E.sqg.gain.setTargetAtTime(clamp((s.slip - 0.26) / 0.5) * 0.055, t, 0.045);
       realUpdate(s, t, thr, duck);
     },
-    coin() { tone(988, 988, 0.08, 0.05, 'sine', 0.3); setTimeout(() => tone(1319, 1319, 0.16, 0.05, 'sine', 0.35), 70); },
-    boost() { burst(300, 2600, 0.5, 0.08, 'bandpass', 0.9, 0.35); tone(220, 660, 0.4, 0.05, 'sawtooth', 0.3); },
+    coin() { tone(988, 988, 0.08, 0.05, 'sine', 0.3); setTimeout(() => { if (!held && !muted) tone(1319, 1319, 0.16, 0.05, 'sine', 0.35); }, 70); },
+    boost() { burst(320, 2800, 0.45, 0.085, 'bandpass', 1.0, 0.35); tone(240, 740, 0.38, 0.055, 'sawtooth', 0.3); },
+    wastegate() { // subtle turbo blow-off flutter on sudden high-RPM lift
+      if (!ctx || held || muted) return;
+      for (let i = 0; i < 3; i++) setTimeout(() => { if (!held && !muted) burst(2600 - i * 320, 1400 - i * 180, 0.055, 0.022 * (1 - i * 0.25), 'bandpass', 4.5, 0.2); }, i * 55);
+    },
+    plankSpark() { // titanium skid-block zing over high-speed compressions
+      if (!ctx || held || muted) return;
+      burst(rnd(3400, 5200), rnd(1800, 2600), rnd(0.05, 0.1), 0.042, 'bandpass', 3.2, 0.25, 0.2);
+      tone(rnd(1900, 2500), rnd(1300, 1700), 0.06, 0.015, 'triangle', 0.2);
+    },
+    wheelGun(dur = 0.22) { // authentic F1 pneumatic impact wrench burst
+      if (!ctx || held || muted) return;
+      const t = now(), o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = gainNode(180), bp = filt('bandpass', 1280, 2.2), g = gainNode(0.0001);
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(rnd(940, 1080), t); o.frequency.linearRampToValueAtTime(rnd(1150, 1340), t + dur * 0.7);
+      lfo.type = 'square'; lfo.frequency.value = rnd(58, 74); lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.095, t + 0.015); g.gain.setValueAtTime(0.085, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(bp); bp.connect(g); g.connect(bus); const w = gainNode(0.35); g.connect(w); w.connect(revSend);
+      o.start(t); lfo.start(t); o.stop(t + dur + 0.03); lfo.stop(t + dur + 0.03);
+      burst(2400, 1100, dur * 0.9, 0.04, 'bandpass', 1.8, 0.25);
+    },
+    jackDrop() { // solid chassis drop off the pit jacks
+      if (!ctx || held || muted) return;
+      tone(115, 42, 0.18, 0.16, 'sine', 0.25); burst(420, 120, 0.14, 0.1, 'lowpass', 0.8, 0.2, 0.2);
+    },
     cheer(k = 1) { // lap done: a swell of crowd roar plus scattered claps
       swell(600, 1100, 0.6, 2.4, 0.1 * k, 0.5); swell(1200, 2000, 0.9, 1.9, 0.055 * k, 0.5);
-      for (let i = 0; i < 9; i++) setTimeout(() => burst(rnd(1800, 3200), 900, 0.035, 0.03 * k, 'bandpass', 1.2, 0.4), rnd(80, 1500));
+      for (let i = 0; i < 9; i++) setTimeout(() => { if (!held && !muted) burst(rnd(1800, 3200), 900, 0.035, 0.03 * k, 'bandpass', 1.2, 0.4); }, rnd(80, 1500));
     },
-    // up-shift: clunk + a crack that is sharper and louder the higher the revs; down-shift: a throttle blip and a thump
+    // up-shift: seamless ignition-cut brap + sharp crack at high revs; down-shift: crisp throttle blip + mechanical thump
     shift(up = true, rpm = 10000, hi = 0.5) {
-      if (up) { burst(500, 160, 0.1 + 0.05 * (1 - hi), 0.06, 'lowpass', 0.7, 0.2); tone(120, 60, 0.13, 0.07); burst(1900 + 1200 * hi, 600, 0.04, 0.04 + 0.08 * hi, 'bandpass', 1.2, 0.3, 0.3); if (hi > 0.5) setTimeout(() => burst(900, 250, 0.06, 0.05 * hi, 'bandpass', 1.5, 0.3), 70); }
-      else { tone(150, 250, 0.12, 0.05, 'triangle', 0.15); burst(700, 200, 0.08, 0.06, 'lowpass', 0.8, 0.2); setTimeout(() => tone(110, 70, 0.1, 0.06), 160); }
+      if (up) { burst(560, 150, 0.085 + 0.04 * (1 - hi), 0.07, 'lowpass', 0.75, 0.2); tone(125, 58, 0.11, 0.075); burst(2000 + 1300 * hi, 550, 0.038, 0.05 + 0.085 * hi, 'bandpass', 1.3, 0.3, 0.35); if (hi > 0.45) setTimeout(() => { if (!held && !muted) burst(950, 240, 0.055, 0.055 * hi, 'bandpass', 1.5, 0.3); }, 60); }
+      else { tone(160, 290, 0.1, 0.055, 'triangle', 0.15); burst(780, 210, 0.075, 0.068, 'lowpass', 0.85, 0.2); setTimeout(() => { if (!held && !muted) tone(115, 68, 0.09, 0.06); }, 140); }
     },
     pop(k = 1) { burst(rnd(900, 1400), 260, 0.1, 0.12 * k, 'bandpass', 1.4, 0.3); },
     crash(v) {

@@ -192,7 +192,8 @@ window.FR_LIVERY = function (H) {
 
   return function paint(S, Tp, B, Wg, Hm, o) {
     const saved = o && o.pal ? Object.assign({}, PAL) : null; if (saved) setPalette(Object.assign({}, DEFAULT, o.pal));
-    side(S); top(Tp); back(B); wing(Wg); helmet(Hm);
+    side(S);
+    if (!(o && o.sideOnly)) { top(Tp); back(B); wing(Wg); helmet(Hm); }
     if (saved) { for (const k in PAL) delete PAL[k]; setPalette(saved); }
   };
 };

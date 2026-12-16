@@ -5,7 +5,7 @@
 // P(f, lateral) is relative to the track centre line. A three.js yaw y turns local +x towards (cos y, -sin y); laneYaw(a, b) gives the yaw that faces the lane-frame direction (a, b).
 (function () {
   window.FRPit = function (c) {
-    const { T, scene, PIT, TR, VR, NS, SUB, HALF, BARR, barV, pitK, ground, sstep, clamp, lerp, rnd, mkCanvas, finish, roadMat, sponsorBoard, adMat, concMat, textRepaints, toast, AUD, getCar, angDiff, NB } = c;
+    const { T, scene, PIT, TR, VR, NS, SUB, HALF, BARR, barV, pitK, ground, sstep, clamp, lerp, rnd, mkCanvas, finish, roadMat, sponsorBoard, adMat, concMat, toast, AUD, getCar, angDiff, NB, CMP } = c;
     const PI = Math.PI, NSV = NS * SUB, root = new T.Group(); scene.add(root);
     const BOX = TR[PIT.BOX], HDG = Math.atan2(-BOX.tz, BOX.tx), LANE_C = (PIT.IN + (BARR[PIT.BOX] - 0.4)) / 2, BH = BOX.h;
     const laneIn = (u) => lerp(HALF - 0.4, PIT.IN, pitK(u)), laneOut = (u) => lerp(HALF + 0.3, barV(Math.round(u * SUB) % NSV, 1) - 0.4, pitK(u));
@@ -42,8 +42,8 @@
     const endM = new T.MeshStandardMaterial({ color: 0xb7b2a6, roughness: 0.85 });
     [WV0, WV1].forEach((v) => { const t = VR[v], g = new T.Mesh(new T.BoxGeometry(0.9, 1.3, W1 - W0 + 0.5), endM); g.position.set(t.x + t.rx * (W0 + W1) / 2, t.h + 0.35, t.z + t.rz * (W0 + W1) / 2); g.rotation.y = Math.atan2(-t.tz, t.tx); g.castShadow = true; root.add(g); });
 
-    // ---------------------------------------------------------------- canvases (repainted when the web fonts arrive)
-    const cvTex = (w, h, draw) => { const cv = mkCanvas(w, h), tex = finish(cv), paint = () => { const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); draw(x, w, h); tex.needsUpdate = true; }; paint(); textRepaints.push(paint); return tex; };
+    // ---------------------------------------------------------------- canvases (fonts are preloaded before boot)
+    const cvTex = (w, h, draw) => { const cv = mkCanvas(w, h), x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); draw(x, w, h); const tex = finish(cv); tex.needsUpdate = true; return tex; };
     const font = (wt, sz, f) => `${wt} ${sz}px "${f || 'Montserrat'}", sans-serif`;
     // road paint, drawn "upright for a driver looking along the lane": canvas up = forward (+f), canvas right = +l
     const boxTex = cvTex(512, 1024, (x, w, h) => {
@@ -108,7 +108,9 @@
     }
     const tyreProp = (col) => {
       const g = new T.Group(), ty = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 0.42, 24), new T.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.75 })); ty.rotation.x = PI / 2; g.add(ty);   // axis along local z = the car's lateral axis
-      [-1, 1].forEach((s) => { const r = new T.Mesh(new T.RingGeometry(0.2, 0.31, 26), new T.MeshStandardMaterial({ color: col, roughness: 0.5, side: T.DoubleSide })); r.position.z = s * 0.212; g.add(r); const hub = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.02, 18), steel); hub.rotation.x = PI / 2; hub.position.z = s * 0.214; g.add(hub); });
+      const ringMat = new T.MeshStandardMaterial({ color: col, roughness: 0.5, side: T.DoubleSide });
+      [-1, 1].forEach((s) => { const r = new T.Mesh(new T.RingGeometry(0.2, 0.31, 26), ringMat); r.position.z = s * 0.212; g.add(r); const hub = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.02, 18), steel); hub.rotation.x = PI / 2; hub.position.z = s * 0.214; g.add(hub); });
+      g.userData.ringMat = ringMat;
       g.visible = false; g.rotation.y = HDG; root.add(g); return g;
     };
     const WH = [{ f: 1.55, sd: -1 }, { f: 1.55, sd: 1 }, { f: -1.85, sd: -1 }, { f: -1.85, sd: 1 }], WL = 0.83;   // FL, FR, RL, RR: along-lane position, side (+ = garage side), lateral offset of the wheel centre
@@ -145,17 +147,20 @@
     const ease = (x) => x * x * (3 - 2 * x), seg = (t, a, b) => clamp((t - a) / (b - a));
 
     // ---------------------------------------------------------------- the stop
-    const st = { state: 'idle', t: 0, dur: 2.2, lift: 0, cooldown: 0, count: 0, last: 0, go: false, was: false };
+    const st = { state: 'idle', t: 0, dur: 2.2, lift: 0, cooldown: 0, count: 0, last: 0, go: false, was: false, gunLo: 0, gunHi: 0, dropped: false };
     function props(t) {
       const car = getCar(); if (!car) return;
       WH.forEach((w, i) => {
         const stg = i * 0.05, wp = worldAt(w.f, w.sd * WL), y = BH + st.lift + 0.34, out = w.sd, active = t > 0.75 + stg && t < 1.75 + stg, busy = (t > 1.0 + stg && t < 1.2 + stg) || (t > 1.45 + stg && t < 1.62 + stg);
+        if (t > 0.96 + stg && !(st.gunLo & (1 << i))) { st.gunLo |= (1 << i); if (AUD && AUD.wheelGun) AUD.wheelGun(0.21); }
+        if (t > 1.42 + stg && !(st.gunHi & (1 << i))) { st.gunHi |= (1 << i); if (AUD && AUD.wheelGun) AUD.wheelGun(0.19); }
         const gp = worldAt(w.f, w.sd * (WL + 0.5)); guns[i].visible = active; guns[i].position.set(gp.x, y, gp.z); guns[i].rotation.set(busy ? Math.sin(t * 95) * 0.18 : 0, laneYaw(0, -out), 0);
         const wheel = car.wheels.find((x) => x.front === (i < 2) && x.sd === w.sd); if (wheel) wheel.pivot.visible = !(t > 1.0 + stg && t < 1.5 + stg);
         const oa = ease(seg(t, 1.0 + stg, 1.45 + stg)), na = 1 - ease(seg(t, 1.0 + stg, 1.45 + stg)), op = worldAt(w.f, w.sd * (WL + 0.2 + oa * 1.7)), np = worldAt(w.f, w.sd * (WL + 0.2 + na * 1.9));
         oldTy[i].visible = t > 1.0 + stg && t < st.dur + 0.4; oldTy[i].position.set(op.x, BH + 0.34 + st.lift * (1 - oa), op.z);
         newTy[i].visible = t > 0.8 + stg && t < 1.5 + stg; newTy[i].position.set(np.x, BH + 0.34 + st.lift * (1 - na), np.z);
       });
+      if (!st.dropped && t >= st.dur - 0.32) { st.dropped = true; if (AUD && AUD.jackDrop) AUD.jackDrop(); }
       jacks.forEach((j) => { j.visible = t > 0.45 && t < st.dur - 0.2; });
       const lp = worldAt(6.1, 0.6); lolli.position.set(lp.x, BH, lp.z); lolli.visible = t > 0.25;
       lolli.rotation.y = Math.atan2(-BOX.tx, -BOX.tz) + (st.go ? PI : 0);     // BRAKE faces the car (-f); once the stop is done the GO face turns to the driver
@@ -171,7 +176,14 @@
         const want = inLane && ahead > -6 && ahead < 55 && st.cooldown <= 0; st.state = want ? 'ready' : 'idle'; setCrew(dt, st.state === 'ready' ? 'ready' : 'idle');
         if (inLane && Math.abs(ahead) <= 6 && S.speed < 1.0 && !thr && st.cooldown <= 0) {
           const p = worldAt(0, 0), off = Math.hypot(S.x - p.x, S.z - p.z), ang = Math.abs(angDiff(S.h, HDG));
-          st.state = 'stop'; st.t = 0; st.go = false; st.dur = 1.95 + 0.3 * clamp((off + ang * 2.5) / 3); setLight(false); if (AUD && AUD.beep) AUD.beep(660, 0.1, 0.16);
+          st.state = 'stop'; st.t = 0; st.go = false; st.gunLo = 0; st.gunHi = 0; st.dropped = false;
+          st.dur = 1.95 + 0.3 * clamp((off + ang * 2.5) / 3); setLight(false); if (AUD && AUD.beep) AUD.beep(660, 0.1, 0.16);
+          if (CMP) {
+            const oldCol = new T.Color((CMP[S.cmp] || CMP.M).col).multiplyScalar(0.62);
+            const newCol = new T.Color((CMP[S.nextCmp] || CMP.M).col);
+            oldTy.forEach((m) => m.userData.ringMat.color.copy(oldCol));
+            newTy.forEach((m) => m.userData.ringMat.color.copy(newCol));
+          }
         }
       }
       if (st.state === 'stop') {

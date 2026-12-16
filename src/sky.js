@@ -41,5 +41,6 @@ window.FRSky = function (T, sunDir, fogColor, renderer, look) {
   const envScene = new T.Scene(); envScene.add(new T.Mesh(geo, material));
   const pmrem = new T.PMREMGenerator(renderer);
   const env = pmrem.fromScene(envScene, 0.02, 0.5, 1500);
+  pmrem.dispose();
   return { dome, material, uniforms, envTexture: env.texture, update(t) { uniforms.uTime.value = t; } };
 };

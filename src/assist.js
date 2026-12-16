@@ -22,18 +22,23 @@ window.FRAssist = function (G) {
   A.setLevel = (n) => { A.level = ((n % 3) + 3) % 3; store.set('fr.assist', String(A.level)); if (A.onChange) A.onChange(); return A.level; };
   A.setLine = (on) => { A.lineOn = !!on; store.set('fr.line', on ? '1' : '0'); if (A.onChange) A.onChange(); return A.lineOn; };
 
-  // the safe speed at every point: the speed at which the car's yaw limit (the arcade model's steering lock over 1 + v/17, capped at 1.35 rad/s) still covers 62% of the corner, then braked
-  // backwards at 30 m/s2 so the speed is already down where the corner starts. The corner is the WORSE of the racing line's curvature and the track's own (a car that has to turn in
-  // from the line cannot take the corner at the line's gentle radius), looking a few samples either side. The top speed is above the car's own, so straights never limit it.
-  const yawMax = (v) => Math.min(1.35, (v * Math.tan(0.42 / (1 + v / 17))) / 3.4), LK = RACE.LK, P = new Float32Array(NS);
-  for (let i = 0; i < NS; i++) {
-    let kk = LK[i]; for (let m = -4; m <= 4; m++) kk = Math.max(kk, 0.85 * Math.abs(TR[(i + m + NS) % NS].k));
-    const cap = 0.62 * (1 + 1.6 * (TR[i].bf || 0)); let lo = 5, hi = 70;
-    if (kk * hi <= cap * yawMax(hi)) { P[i] = hi; continue; }
-    for (let n = 0; n < 22; n++) { const m = (lo + hi) / 2; if (kk * m <= cap * yawMax(m)) lo = m; else hi = m; }
-    P[i] = lo;
+  // the safe speed at every point: matches the car's current garage setup (TU.steer, TU.yawMax, TU.brake) so custom setups get accurate braking zones.
+  const LK = RACE.LK, P = new Float32Array(NS);
+  function rebuild() {
+    const yawMax = (v) => Math.min(TU.yawMax || 1.35, (v * Math.tan((TU.steer || 0.42) / (1 + v / 17))) / 3.4);
+    const brkCap = Math.max(20, (TU.brake || 48) * 0.625);
+    const vTop = Math.max(70, (TU.vmax || 62) * 1.15);
+    for (let i = 0; i < NS; i++) {
+      let kk = LK[i]; for (let m = -4; m <= 4; m++) kk = Math.max(kk, 0.85 * Math.abs(TR[(i + m + NS) % NS].k));
+      const cap = 0.62 * (1 + 1.6 * (TR[i].bf || 0)); let lo = 5, hi = vTop;
+      if (kk * hi <= cap * yawMax(hi)) { P[i] = hi; continue; }
+      for (let n = 0; n < 22; n++) { const m = (lo + hi) / 2; if (kk * m <= cap * yawMax(m)) lo = m; else hi = m; }
+      P[i] = lo;
+    }
+    for (let pass = 0; pass < 2; pass++) for (let i = NS - 1; i >= 0; i--) { const j = (i + 1) % NS; P[i] = Math.min(P[i], Math.sqrt(P[j] * P[j] + 2 * brkCap * ST)); }
   }
-  for (let pass = 0; pass < 2; pass++) for (let i = NS - 1; i >= 0; i--) { const j = (i + 1) % NS; P[i] = Math.min(P[i], Math.sqrt(P[j] * P[j] + 2 * 30 * ST)); }
+  rebuild();
+  A.rebuild = rebuild;
 
   A.P = P;   // exposed for tests / tuning
   // the line the steering follows: the racing line pulled in from the edges, and its signed curvature (+ = right turn): the track's own curvature carried by the offset, plus the offset's second derivative

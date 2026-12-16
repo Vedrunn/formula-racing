@@ -26,12 +26,16 @@ An arcade single-seater racing game that runs in the browser (Three.js, no build
 | G | Garage: stats and livery |
 | F | Open field: runway, ramps, boost |
 | Q | Graphics quality |
+| L | Racing line on / off (pale = flat out, yellow = lift, red = brake; the redder, the harder the braking) |
+| H | Driving aids: off / low / high (steering help and auto-braking; assisted laps never count as records) |
 
 Pit lane is to the right of the start straight: stop in box 5 for fresh tyres.
 
 ## Phones and tablets
 
 Play in landscape. Touch devices get on-screen controls: drag in the left half to steer (analog), GAS / BRAKE / BOOST / DRIFT on the right, and menu / camera / back-on-track / full-screen buttons top left. In the pit lane, tap S / M / H to choose the next tyres. The race setup is a step-by-step wizard instead of one big panel.
+
+Phones default to driving aids ON (high); the race setup has an ASSISTED / NOT ASSISTED step and the pause menu has the off / low / high choice. The racing line is on for everyone (button on phones, `L` on desktop).
 
 Phones start in a lighter profile (smaller textures and shadows, no MSAA, fewer rivals built up front, open field built on first use). If a browser ever kills the page while loading, the next load starts in an even lighter profile automatically. URL switches: `?lite` / `?lite=2` force the light profiles, `?full` forces the desktop one, `?touch` shows the touch controls on a desktop (for testing).
 

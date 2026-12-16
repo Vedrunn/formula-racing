@@ -947,7 +947,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   Object.assign(S, { cmp: 'M', used: 'M', nextCmp: 'H', bat: 1, deploy: 0, otm: false, offLap: false });
   S.fit = () => { S.cmp = S.nextCmp; if (!S.used.includes(S.cmp)) S.used += S.cmp; S.nextCmp = nextCmpFor(S.cmp); return CMP[S.cmp].name + 'S'; };   // the pit crew fits the chosen set
   let PITSTOP = null, PITOUT = null;   // the pit lane / crew / stop (src/pit.js, built at boot) and its last per-step result
-  let RACE = null, paused = false;     // the AI field + race logic (src/race.js); P pauses
+  let RACE = null, ASSIST = null, paused = false;     // the AI field + race logic (src/race.js); P pauses
   let loaded = false;   // input stays dead behind the loading screen until the warm-up is done
   let mode = 'menu', camMode = 0, camYaw = 0, menuT = 0, flashA = 0, toastT = 0;
 
@@ -1100,8 +1100,11 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     const gridHold = !!(RACE && RACE.hold && world === 'circuit');   // on the grid until the lights go out: rev it, but the car stays put
     const held = !!(PITOUT && PITOUT.hold) || gridHold;   // pit stop in progress: brakes on, hands off
     const thrE = gridHold ? keys.up : 0;
-    const thr = held ? 0 : keys.up, brk = held ? 1 : keys.down, hb = held ? 0 : keys.hb;
-    const tgt = held ? 0 : keys.right - keys.left;
+    let thr = held ? 0 : keys.up, brkA = held ? 1 : keys.down;   // brkA: how hard the brakes are on, 0..1 (the keyboard is all or nothing, the driving aid is proportional)
+    const hb = held ? 0 : keys.hb; let tgt = held ? 0 : keys.right - keys.left;
+    const AS = ASSIST && !held && world === 'circuit' && !S.inPit ? ASSIST.step(tgt) : null;   // driving aids (src/assist.js): steer toward the racing line, brake / lift before corners
+    if (AS) { tgt += (AS.steer - tgt) * AS.w; if (AS.brake > brkA) brkA = AS.brake; if (AS.brake > 0.05) thr = 0; S.asst = S.asstTot = true; }
+    const brk = brkA > 0.25;
     S.steer = damp(S.steer, tgt, tgt === 0 ? 8 : TU.steerRate, dt);   // slower turn-in, smooth return: no more twitchy left/right
 
     // 1. heading from steering (bicycle model, softened with speed)
@@ -1125,8 +1128,8 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     if (S.timing) S.lapT += dt;
     if (!FLD && S.prevIdx > NS * 0.75 && qc.i < NS * 0.25 && vf > 0) {
       if (S.timing && S.offLap) { toast('LAP DELETED  ·  TRACK LIMITS'); AUD.beep(440, 0.2); }
-      else if (S.timing) { const t = S.lapT, isBest = !S.best || t < S.best; if (isBest) { S.best = t; BEST0 = t; $('best').textContent = fmt(t); try { localStorage.setItem(BEST_KEY, t.toFixed(3)); } catch (e) { /* storage blocked */ } } toast('LAP ' + fmt(t) + (isBest ? '  BEST' : '')); AUD.beep(isBest ? 1320 : 880, 0.2); AUD.cheer(isBest ? 1 : 0.65); }
-      S.timing = true; S.lapT = 0; S.lap++; S.offLap = false;
+      else if (S.timing) { const t = S.lapT, asst = !!S.asst, isBest = !asst && (!S.best || t < S.best); if (isBest) { S.best = t; BEST0 = t; $('best').textContent = fmt(t); try { localStorage.setItem(BEST_KEY, t.toFixed(3)); } catch (e) { /* storage blocked */ } } toast('LAP ' + fmt(t) + (asst ? '  ASSISTED' : isBest ? '  BEST' : '')); AUD.beep(isBest ? 1320 : 880, 0.2); AUD.cheer(isBest ? 1 : 0.65); }
+      S.timing = true; S.lapT = 0; S.lap++; S.offLap = false; S.asst = !!(ASSIST && ASSIST.level);
     }
     if (!FLD) S.prevIdx = qc.i;
     S.offT = !FLD && S.onGrass && Math.abs(vf) > 12 ? (S.offT || 0) + dt : 0; if (S.offT > 0.25) S.offLap = true;   // all four wheels past the white line: the lap won't count
@@ -1158,7 +1161,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     if (PITOUT && PITOUT.over && !FLD) a -= Math.sign(vf) * clamp((S.speed - PIT.LIM) * 0.9, 0, 1) * 22;   // pit lane: 80 km/h
     if (!FLD && !air) a -= 12.5 * Math.sin(S.slope);                 // gravity along the road: climbs bleed speed, descents add it
     if (S.dirt && !air) a -= Math.sign(vf) * (1.0 + Math.abs(vf) * 0.02);   // hard-packed field: a little drag, nothing like the run-off grass
-    if (brk && !air) { if (vf > 0.8) a -= TU.brake; else if (held) { a = 0; vf = 0; } else if (vf > -16) a -= 10; }   // held (grid, pit box): brakes on, never into reverse
+    if (brkA > 0.02 && !air) { if (vf > 0.8) a -= TU.brake * brkA; else if (held) { a = 0; vf = 0; } else if (vf > -16) a -= 10; }   // held (grid, pit box): brakes on, never into reverse
     if (hb && !air) a -= Math.sign(vf) * 6;
     if (Math.abs(vf) > 0.15) a -= Math.sign(vf) * (0.0017 * vf * vf + 0.35); else if (!thr && !brk) vf *= 0.9;
     vf += a * dt;
@@ -1510,6 +1513,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     const pxScale = renderer.domElement.height / (2 * Math.tan((camera.fov * PI) / 360));
     smoke.update(dt, pxScale); sparks.update(dt, pxScale);
     TREES.update(camera, nowMs / 1000, S, world, SHX.v); FLORA.update(camera, nowMs / 1000, world); VALLEY.update(nowMs / 1000, world);
+    if (ASSIST) ASSIST.draw(world === 'circuit' && mode === 'drive' && !garageOpen);
     renderFrame(nowMs / 1000);
     if (mode === 'drive') hud();
     drawFx(dt);
@@ -1554,6 +1558,8 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     if (e.code === 'KeyM') ACT.mute();
     if (e.code === 'KeyR') { if (RACE && RACE.racing && world === 'circuit') RACE.recover(); else { resetCar(); toast('RESET'); } }
     if (e.code === 'KeyE') ACT.voice();
+    if (e.code === 'KeyL') ACT.line();
+    if (e.code === 'KeyH') ACT.assist();
     if (e.code === 'KeyQ') ACT.quality();
     if (world === 'circuit' && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3')) { S.nextCmp = 'SMH'[+e.code.slice(-1) - 1]; toast('NEXT TYRES  ·  ' + CMP[S.nextCmp].name); }
   });
@@ -1570,12 +1576,14 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     mute() { AUD.init(); AUD.toggle(); volToast(); },
     vol(d) { AUD.init(); AUD.volume(d); volToast(); },
     voice() { AUD.init(); const v = AUD.cycleVoice(); toast('ENGINE: ' + AUD.voices[v].name); },
+    line() { if (ASSIST) toast('RACING LINE ' + (ASSIST.setLine(!ASSIST.lineOn) ? 'ON' : 'OFF')); },
+    assist() { if (ASSIST) { ASSIST.setLevel(ASSIST.level + 1); toast('DRIVING AIDS: ' + ASSIST.name()); } },
     quality() { const ks = Q_ORDER; qLevel = ks[(ks.indexOf(qLevel) + 1) % ks.length]; resize(); toast('QUALITY ' + qLevel); },
   };
   {
     const css = document.createElement('style');
     css.textContent = `
-    #pauseBtn{position:fixed;right:28px;top:136px;z-index:15;display:none;padding:8px 14px 6px;font:800 16px var(--font);letter-spacing:.16em;color:var(--cream);background:rgba(10,11,14,.62);border:1px solid rgba(244,244,242,.35);cursor:pointer}
+    #pauseBtn{position:fixed;right:28px;top:170px;z-index:15;display:none;padding:8px 14px 6px;font:800 16px var(--font);letter-spacing:.16em;color:var(--cream);background:rgba(10,11,14,.62);border:1px solid rgba(244,244,242,.35);cursor:pointer}
     #pauseBtn:hover{background:var(--hot);border-color:var(--hot)}
     body.driving #pauseBtn{display:block} body.garage #pauseBtn,body.paused #pauseBtn{display:none}
     #pause{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(5,6,9,.66);font-family:var(--font);font-weight:800;color:var(--cream)}
@@ -1599,7 +1607,8 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       <h3>GO TO</h3><div class="row"><button data-a="circuit">CHANGE CIRCUIT</button><button data-a="garage">GARAGE / COLOURS</button><button data-a="field" id="pField">OPEN FIELD</button></div>
       <h3>SOUND</h3><div class="row"><button data-a="mute" id="pMute"></button><button data-a="voldn">VOLUME -</button><span id="pVol"></span><button data-a="volup">VOLUME +</button><button data-a="voice" id="pVoice"></button></div>
       <h3>VIEW</h3><div class="row"><button data-a="cam" id="pCam"></button><button data-a="quality" id="pQual"></button></div>
-      <h3>CONTROLS</h3><div class="keys"><b>W S</b> throttle, brake &nbsp; <b>A D</b> steer &nbsp; <b>SPACE</b> handbrake &nbsp; <b>R</b> back on track &nbsp; <b>C</b> camera &nbsp; <b>ESC / P</b> this menu<br><b>G</b> garage &nbsp; <b>T</b> circuits &nbsp; <b>F</b> open field &nbsp; <b>M</b> mute &nbsp; <b>- +</b> volume &nbsp; <b>E</b> engine sound &nbsp; <b>Q</b> quality</div></div>`;
+      <h3>DRIVING HELP</h3><div class="row"><button data-a="line" id="pLine"></button><button data-a="assist" id="pAssist"></button></div>
+      <h3>CONTROLS</h3><div class="keys"><b>W S</b> throttle, brake &nbsp; <b>A D</b> steer &nbsp; <b>SPACE</b> handbrake &nbsp; <b>R</b> back on track &nbsp; <b>C</b> camera &nbsp; <b>ESC / P</b> this menu<br><b>G</b> garage &nbsp; <b>T</b> circuits &nbsp; <b>F</b> open field &nbsp; <b>M</b> mute &nbsp; <b>- +</b> volume &nbsp; <b>E</b> engine sound &nbsp; <b>Q</b> quality &nbsp; <b>L</b> racing line &nbsp; <b>H</b> driving aids</div></div>`;
     document.body.appendChild(el);
     const note = el.querySelector('#pNote'), restartB = el.querySelector('#pRestart');
     let dirty = false;
@@ -1611,6 +1620,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       el.querySelector('#pVoice').textContent = 'ENGINE: ' + (AUD.voices[AUD.voice] ? AUD.voices[AUD.voice].name : '-');
       el.querySelector('#pCam').textContent = 'CAMERA: ' + CAMS[camMode];
       el.querySelector('#pQual').textContent = 'QUALITY: ' + qLevel;
+      if (ASSIST) { el.querySelector('#pLine').textContent = 'RACING LINE: ' + (ASSIST.lineOn ? 'ON' : 'OFF'); el.querySelector('#pAssist').textContent = 'DRIVING AIDS: ' + ASSIST.name(); }
       el.querySelector('#pField').textContent = world === 'field' ? 'BACK TO THE CIRCUIT' : 'OPEN FIELD';
       if (!dirty) { restartB.textContent = world === 'field' ? 'RESET CAR' : RACE && RACE.racing ? 'RESTART RACE' : 'RESET CAR'; restartB.classList.remove('main'); note.textContent = ''; }
     };
@@ -1622,7 +1632,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       circuit: () => window.FRCircuits.open(),
       garage: () => { setPaused(false); setGarage(true); },
       field: () => { dirty = false; setPaused(false); setWorld(world === 'field' ? 'circuit' : 'field'); },
-      mute: ACT.mute, voldn: () => ACT.vol(-0.05), volup: () => ACT.vol(0.05), voice: ACT.voice, cam: ACT.cam, quality: ACT.quality,
+      mute: ACT.mute, voldn: () => ACT.vol(-0.05), volup: () => ACT.vol(0.05), voice: ACT.voice, cam: ACT.cam, quality: ACT.quality, line: ACT.line, assist: ACT.assist,
     };
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (b && DO[b.dataset.a]) { DO[b.dataset.a](); sync(); } else if (e.target === el) setPaused(false); });
@@ -1646,6 +1656,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     }
     if (RACE) RACE.frameIdle(dt, true);
     placeSun(); TREES.update(camera, performance.now() / 1000, S, world, SHX.v); FLORA.update(camera, performance.now() / 1000, world); VALLEY.update(performance.now() / 1000, world);
+    if (ASSIST) ASSIST.draw(world === 'circuit' && mode === 'drive' && !garageOpen);
     renderFrame(performance.now() / 1000); hud();
   }
 
@@ -1694,11 +1705,13 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     await stage(0.64, 'Building the pit lane');
     PITSTOP = window.FRPit({ T, scene, PIT, TR, VR, NS, SUB, HALF, BARR, barV, pitK, ground, sstep, clamp, lerp, rnd, mkCanvas, finish, roadMat, sponsorBoard, adMat, concMat, textRepaints, toast, AUD, getCar: () => car, angDiff, NB });
     await stage(0.645, 'Building the AI field');
-    RACE = window.FRRace({ T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera, trackQuery, placePlayer, setCones, contact, setScoreboard, onCircuit: () => world === 'circuit', circuitName: () => CIR.name, circuitId: () => CIR.id, circuitRef: () => CIR.ref, ERS, CMP, PIT, pitLane: (u) => [PITSTOP.laneIn(u), PITSTOP.laneOut(u)] });
+    RACE = window.FRRace({ T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera, trackQuery, placePlayer, setCones, contact, setScoreboard, onCircuit: () => world === 'circuit', assist: () => ASSIST, circuitName: () => CIR.name, circuitId: () => CIR.id, circuitRef: () => CIR.ref, ERS, CMP, PIT, pitLane: (u) => [PITSTOP.laneIn(u), PITSTOP.laneOut(u)] });
     const nBoot = RACE.bootCount;   // desktop: all nine rivals; phones: just the ones this race uses (race.js builds more when the setup asks for them)
     for (let k = 0; k < nBoot; k++) { RACE.buildCar(k); await stage(0.645 + (0.034 * (k + 1)) / nBoot, 'Painting rival cars  ' + (k + 1) + ' / ' + nBoot); }
+    ASSIST = window.FRAssist({ T, scene, TR, NS, TLEN, HALF, bankOff, clamp, RACE, S, TU, tyreGrip });   // racing line + driving aids
+    { const tag = $('asstTag'), upd = () => { tag.textContent = ASSIST.level ? 'AIDS ' + ASSIST.name() : ''; if (window.FRPause) window.FRPause.sync(); if (RACE) RACE.refreshSetup(); }; ASSIST.onChange = upd; upd(); }
     window.FRGarage.init({ car, audio: AUD, calc: calcStats, applyStats, setView: (v) => { gView = v; }, close: () => setGarage(false), drag: (d) => { gView = 'free'; gAng += d; }, toast }); resetCar(); camYaw = S.h; car.root.position.set(S.x, 0, S.z); car.root.rotation.y = S.h;
-    window.FR = { RACE: () => RACE, placePlayer, setStepHook: (f) => { STEPHOOK = f; }, CIR, BRIDGE: () => BRIDGE, BANKINFO, bankOff, VALLEY, FLORA, FX, sun, SHX, TREES, PITSTOP: () => PITSTOP, PIT, ground, Gs, Gh, cones, setWorld, ensureField, getWorld: () => world, setGarage, applyStats, calcStats, TU, S, car, keys, scene, camera, renderer, startDrive, cones, AUD, advance, resetCar, TRACKINFO, TR, trackQuery, post, renderFrame, QUALITY, THREE: T };
+    window.FR = { RACE: () => RACE, placePlayer, setStepHook: (f) => { STEPHOOK = f; }, CIR, BRIDGE: () => BRIDGE, BANKINFO, bankOff, VALLEY, FLORA, FX, sun, SHX, TREES, PITSTOP: () => PITSTOP, PIT, ground, Gs, Gh, cones, setWorld, ensureField, getWorld: () => world, setGarage, applyStats, calcStats, TU, S, car, keys, scene, camera, renderer, startDrive, cones, AUD, advance, resetCar, TRACKINFO, TR, trackQuery, post, renderFrame, QUALITY, THREE: T, ASSIST: () => ASSIST };
     post.warm(scene, camera);   // start compiling the world's shaders now: with error checks off the driver links them in parallel while the open field is built below
     if (!LITE) { await stage(0.68, 'Building the open field'); ensureField(); }   // phones: built on the first visit (setWorld)
     await stage(0.72, 'Tuning the engine'); try { await AUD.prepare(); } catch (e) { /* the synth still starts on the first key press */ }

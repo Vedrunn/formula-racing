@@ -65,6 +65,7 @@
   #gear.pulse{animation:gp .3s ease-out}
   @keyframes gp{0%{transform:scale(1.4);color:var(--cream)}100%{transform:none}}
   #unit{font-size:22px;letter-spacing:.2em;color:rgba(243,238,226,.7);width:54px;padding-bottom:4px}
+  #asstTag{font-size:13px;letter-spacing:.16em;color:#7fd3ff;min-height:0}
   #toast{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:46px;letter-spacing:.08em;color:var(--gold);opacity:0;transition:opacity .25s;white-space:nowrap}
   #toast.show{opacity:1}
 
@@ -227,7 +228,7 @@
     <div class="t">FORMULA <i>RACING</i></div>
     <small>W S throttle brake &nbsp; A D steer &nbsp; Space handbrake &nbsp; Shift boost &nbsp; C camera &nbsp; P pause &nbsp; F open field &nbsp; T circuits &nbsp; E engine sound &nbsp; G garage &nbsp; M mute &nbsp; - + volume &nbsp; Q quality &nbsp; R reset / recover</small>
   </div>
-  <div id="tr"><div><span id="lapLbl">LAP</span> <span id="lapT">0:00.0</span></div><div><span id="bestLbl">BEST</span> <span id="best">-</span></div><div>TOP <span id="top">0</span> KM/H</div><div class="coneRow"><span id="coneLbl">CONES</span> <span id="cones">0</span> / <span id="coneMax">0</span></div><div class="fieldOnly">COINS <span id="coins">0</span> / <span id="coinMax">0</span></div></div>
+  <div id="tr"><div><span id="lapLbl">LAP</span> <span id="lapT">0:00.0</span></div><div><span id="bestLbl">BEST</span> <span id="best">-</span></div><div>TOP <span id="top">0</span> KM/H</div><div class="coneRow"><span id="coneLbl">CONES</span> <span id="cones">0</span> / <span id="coneMax">0</span></div><div class="fieldOnly">COINS <span id="coins">0</span> / <span id="coinMax">0</span></div><div id="asstTag"></div></div>
   <div id="toast"></div>
   <canvas id="minimap" class="fieldOnly" width="372" height="152"></canvas>
   <div id="tyres"><i id="tyreC">M</i>TYRES <b id="tyreV">100</b>%<div id="tyreBar"><i id="tyreI"></i></div><small id="tyreS">PIT LANE ON THE RIGHT OF THE START STRAIGHT</small></div>
@@ -256,6 +257,8 @@
     <b>G</b><span>Garage: stats and livery</span>
     <b>F</b><span>Open field: runway, ramps, boost</span>
     <b>Pit</b><span>Right of the start straight: stop in box 5 for fresh tyres</span>
+    <b>L</b><span>Racing line: pale = flat out, yellow = lift, red = brake</span>
+    <b>H</b><span>Driving aids: off / low / high</span>
     <b>Q</b><span>Graphics quality</span>
   </div>
   <div class="btns"><button id="openCircuit" type="button">Circuit</button><button id="openGarage" type="button">Garage / stats and colours</button><button id="openField" type="button">Open field / go flat out</button></div>
@@ -335,7 +338,7 @@
 <script>
   // the game scripts are heavy (they build the whole world synchronously), so start them only after the loading screen has had a chance to paint
   (function () {
-    var list = ["lib/three.min.js", "src/lite.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/race.js", "src/game.js", "src/touch.js"];
+    var list = ["lib/three.min.js", "src/lite.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/race.js", "src/assist.js", "src/game.js", "src/touch.js"];
     var started = false;   // rAF and the fallback timer can both fire (a tab opened in the background): load once
     function go() { if (started) return; started = true; list.forEach(function (src) { var e = document.createElement("script"); e.src = src; e.async = false; e.onerror = function () { window.FRLoad.fail("could not load " + src); }; document.body.appendChild(e); }); }
     requestAnimationFrame(function () { setTimeout(go, 60); });

@@ -28,7 +28,9 @@
   #tcHb{grid-area:hb;border-color:rgba(255,210,63,.85)!important;color:#ffe98f;font-size:10px!important} #tcHb.on{background:rgba(255,210,63,.6)!important;color:#16181d}
   #tcTop{position:absolute;left:max(10px,env(safe-area-inset-left));top:6px;display:flex;gap:6px}
   #tcTop button{width:32px;height:32px;border-radius:50%;background:rgba(10,11,14,.5);border:1.5px solid rgba(244,244,242,.42);display:flex;align-items:center;justify-content:center}
-  #tcTop button:active{background:rgba(244,244,242,.28)}
+  #tcTop button{position:relative} #tcTop button:active{background:rgba(244,244,242,.28)}
+  #tcTop button.lit{border-color:#7fd3ff;color:#7fd3ff}
+  #tcAsst[data-lv]::after{content:attr(data-lv);position:absolute;right:-3px;bottom:-3px;min-width:13px;height:13px;padding:0 3px;border-radius:7px;background:#7fd3ff;color:#06070a;font-size:9px;line-height:13px;letter-spacing:0;text-align:center}
   #tcTop svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #tcTyres{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);display:none;gap:10px;align-items:center}
   #tc.pit #tcTyres{display:flex}
@@ -45,6 +47,8 @@
     cam: '<svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>',
     reset: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    line: '<svg viewBox="0 0 24 24"><path d="M3 18c4 0 4-12 9-12s5 12 9 12"/></svg>',
+    aid: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3 12h7M14 12h7M12 14v7"/></svg>',
     left: '<svg class="l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
     right: '<svg class="r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   };
@@ -52,7 +56,7 @@
   el.innerHTML =
     '<div id="tcSteer" class="idle"><div class="base">' + ICON.left + ICON.right + '<b class="knob"></b></div></div>' +
     '<div id="tcR"><button id="tcBoost" data-hold="boost" type="button">BOOST</button><button id="tcHb" data-hold="hb" type="button">DRIFT</button><button id="tcBrk" data-hold="down" type="button">BRAKE</button><button id="tcGas" data-hold="up" type="button">GAS</button></div>' +
-    '<div id="tcTop"><button data-key="Escape" type="button" aria-label="Menu">' + ICON.menu + '</button><button data-key="KeyC" type="button" aria-label="Camera">' + ICON.cam + '</button><button data-key="KeyR" type="button" aria-label="Back on track">' + ICON.reset + '</button><button id="tcFs" type="button" aria-label="Full screen">' + ICON.full + '</button></div>' +
+    '<div id="tcTop"><button data-key="Escape" type="button" aria-label="Menu">' + ICON.menu + '</button><button data-key="KeyC" type="button" aria-label="Camera">' + ICON.cam + '</button><button data-key="KeyR" type="button" aria-label="Back on track">' + ICON.reset + '</button><button id="tcLine" data-key="KeyL" type="button" aria-label="Racing line">' + ICON.line + '</button><button id="tcAsst" data-key="KeyH" type="button" aria-label="Driving aids">' + ICON.aid + '</button><button id="tcFs" type="button" aria-label="Full screen">' + ICON.full + '</button></div>' +
     '<div id="tcTyres"><i>NEXT TYRES</i><button data-key="Digit1" style="--c:#E10600" type="button">S</button><button data-key="Digit2" style="--c:#FFD23F" type="button">M</button><button data-key="Digit3" style="--c:#F3EEE2" type="button">H</button></div>';
   body.appendChild(el);
 
@@ -76,7 +80,7 @@
   const travel = () => Math.max(50, Math.min(100, window.innerHeight * 0.2));   // px of drag for full lock
   function placeIdle() { const r = zone.getBoundingClientRect(); base.style.left = Math.max(92, r.width * 0.1 + 75) + 'px'; base.style.top = (r.height - 38) + 'px'; knob.style.transform = ''; }
   function steerTo(x) {
-    const T = travel(), d = Math.max(-1, Math.min(1, (x - sx) / T)), a = Math.abs(d), dead = 0.05, v = a < dead ? 0 : Math.pow((a - dead) / (1 - dead), 1.15);
+    const T = travel(), d = Math.max(-1, Math.min(1, (x - sx) / T)), a = Math.abs(d), dead = 0.04, v = a < dead ? 0 : Math.pow((a - dead) / (1 - dead), 1.6);   // gradual: a small drag is a small correction, full lock needs the full drag
     steer = Math.sign(d) * v; knob.style.transform = 'translateX(' + (d * 56) + 'px)';
   }
   zone.addEventListener('pointerdown', (e) => {
@@ -89,7 +93,7 @@
   let placed = false; window.addEventListener('resize', () => { placed = false; });   // the layer is display:none until the first drive: place the idle slider once it has a size
 
   // ---- pump: touch state -> game keys, only while driving, and only touching a key we wrote (a keyboard on the same device still works)
-  const tyres = Array.from(el.querySelectorAll('#tcTyres button'));
+  const tyres = Array.from(el.querySelectorAll('#tcTyres button')), lineBtn = el.querySelector('#tcLine'), asstBtn = el.querySelector('#tcAsst');
   let lastPit = false, lastCmp = '';
   (function pump() {
     requestAnimationFrame(pump);
@@ -98,6 +102,7 @@
     if (!placed && sid === null && zone.offsetHeight > 0) { placeIdle(); placed = true; }
     for (const n in held) { if (held[n]) { k[n] = 1; wrote[n] = 1; } else if (wrote[n]) { k[n] = 0; wrote[n] = 0; } }
     if (steer || wroteSteer) { k.right = steer > 0 ? steer : 0; k.left = steer < 0 ? -steer : 0; wroteSteer = steer; }
+    const AD = F.ASSIST && F.ASSIST(); if (AD) { lineBtn.classList.toggle('lit', AD.lineOn); asstBtn.classList.toggle('lit', AD.level > 0); if (AD.level) asstBtn.dataset.lv = AD.level > 1 ? 'H' : 'L'; else delete asstBtn.dataset.lv; }
     const S = F.S, pit = !!(S && S.inPit && F.getWorld && F.getWorld() === 'circuit'); if (pit !== lastPit) { lastPit = pit; el.classList.toggle('pit', pit); }
     if (pit && S.nextCmp !== lastCmp) { lastCmp = S.nextCmp; tyres.forEach((b) => b.classList.toggle('sel', 'SMH'[+b.dataset.key.slice(-1) - 1] === lastCmp)); }
   })();

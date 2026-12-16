@@ -172,7 +172,7 @@ window.FRRace = function (G) {
     ais.forEach((ai, i) => { ai.on = i < n; ai.car.root.visible = ai.on; if (ai.on) tune(ai); });
   }
   function setupGrid() {
-    configure(); AUD.traffic([]); R.laps = SET.laps; firstT = new Map(); R.results = null; hideResults();
+    configure(); AUD.traffic([]); S.asstTot = false; R.laps = SET.laps; firstT = new Map(); R.results = null; hideResults();
     if (SET.mode !== 'race') { R.state = 'off'; R.hold = false; G.setCones(true); showHud(false); return; }
     G.setCones(false);
     const n = R.field, pslot = clamp(Math.round(n * DIFF[SET.diff].grid), 0, n);   // further back the higher the level (last on Legend)
@@ -568,36 +568,38 @@ window.FRRace = function (G) {
     const pi = L.findIndex((c) => c.pl) + 1;
     let prevBest = 99; try { prevBest = +localStorage.getItem('fr.podium.' + G.circuitId()) || 99; } catch (e) { /* storage blocked */ }
     const bestTxt = !P.dnf && pi < prevBest ? (prevBest < 99 ? '  ·  NEW BEST FINISH (WAS P' + prevBest + ')' : '') : prevBest < 99 ? '  ·  BEST FINISH HERE P' + prevBest : '';
-    res.innerHTML = `<div class="box"><h2>${P.dnf ? 'Did not <em>finish.</em>' : pi === 1 ? 'Winner<em>.</em>' : 'Finished <em>P' + pi + '</em>'}</h2><div class="sub">${G.circuitName().toUpperCase()}  ·  ${R.laps} LAPS  ·  ${DIFF[SET.diff].name}  ·  BEST LAP ${P.best ? fmt(P.best) : '-'}${bestTxt}${R.fl ? '  ·  FASTEST LAP ' + (R.fl.c === P ? 'YOU' : R.fl.c.R.code) + ' ' + fmt(R.fl.t) : ''}</div>
+    res.innerHTML = `<div class="box"><h2>${P.dnf ? 'Did not <em>finish.</em>' : pi === 1 ? 'Winner<em>.</em>' : 'Finished <em>P' + pi + '</em>'}</h2><div class="sub">${G.circuitName().toUpperCase()}  ·  ${R.laps} LAPS  ·  ${DIFF[SET.diff].name}  ·  BEST LAP ${P.best ? fmt(P.best) : '-'}${S.asstTot ? '  ·  DRIVING AIDS ON' : bestTxt}${R.fl ? '  ·  FASTEST LAP ' + (R.fl.c === P ? 'YOU' : R.fl.c.R.code) + ' ' + fmt(R.fl.t) : ''}</div>
       <table><tr style="color:rgba(244,244,242,.5);font-size:14px;letter-spacing:.2em"><td>POS</td><td></td><td>DRIVER</td><td>TEAM</td><td>TIME / GAP</td><td>BEST LAP</td><td>TYRES</td><td>PTS</td></tr>${rows}</table>
       <div class="keys"><b>ENTER</b> RACE AGAIN &nbsp; · &nbsp; <b>P</b> FREE PRACTICE &nbsp; · &nbsp; <b>ESC</b> COOL-DOWN LAP</div>
       <div class="rbtns"><button type="button" data-k="Enter" class="main">RACE AGAIN</button><button type="button" data-k="KeyP">FREE PRACTICE</button><button type="button" data-k="Escape">COOL-DOWN LAP</button></div></div>`;
     res.classList.add('show'); R.results = true;
-    try { const k = 'fr.podium.' + G.circuitId(), b = +localStorage.getItem(k) || 99; if (!P.dnf && pi < b) localStorage.setItem(k, String(pi)); } catch (e) { /* storage blocked */ }
+    try { const k = 'fr.podium.' + G.circuitId(), b = +localStorage.getItem(k) || 99; if (!P.dnf && !S.asstTot && pi < b) localStorage.setItem(k, String(pi)); } catch (e) { /* storage blocked */ }
   }
   function hideResults() { res.classList.remove('show'); R.results = false; }
 
   // ------------------------------------------------------------------ menu: race setup
-  const SETUP = [['mode', 'MODE', (v) => v.toUpperCase()], ['ai', 'RIVALS', String], ['laps', 'LAPS', String], ['diff', 'AI LEVEL', (v) => DIFF[v].name], ['tyre', 'START TYRES', (v) => CMP[v].name]];
+  const SETUP = [['mode', 'MODE', (v) => v.toUpperCase()], ['aid', 'ASSISTS', (v) => (v === 'on' ? 'ASSISTED' : 'NOT ASSISTED')], ['ai', 'RIVALS', String], ['laps', 'LAPS', String], ['diff', 'AI LEVEL', (v) => DIFF[v].name], ['tyre', 'START TYRES', (v) => CMP[v].name]];
   // the same panel sits on the start menu (changes apply at once: nothing is running) and in the pause menu (they apply on restart)
   const syncs = [];
   // On a phone (touch, or a short screen) the panel is a step-by-step wizard instead of five rows: a tab strip shows what is picked so far, only the current
   // setting's options are on screen, and choosing one moves on to the next step (tap a tab to go back).
   const compact = () => document.documentElement.classList.contains('touch') || window.innerHeight <= 560;
-  const TABTXT = { mode: () => SET.mode.toUpperCase(), ai: () => String(SET.ai), laps: () => String(SET.laps), diff: () => DIFF[SET.diff].name, tyre: () => CMP[SET.tyre || 'M'].name };
+  const aidVal = () => { const a = G.assist && G.assist(); return a && a.level ? 'on' : 'off'; };   // ASSISTED / NOT ASSISTED lives in the driving-aids module (src/assist.js), not in SET
+  const optsOf = (k) => (k === 'aid' ? ['on', 'off'] : OPT[k]), valOf = (k) => (k === 'aid' ? aidVal() : String(SET[k])), freeK = (k) => k === 'mode' || k === 'tyre' || k === 'aid';   // freeK: still available in practice
+  const TABTXT = { mode: () => SET.mode.toUpperCase(), aid: () => (aidVal() === 'on' ? 'ON' : 'OFF'), ai: () => String(SET.ai), laps: () => String(SET.laps), diff: () => DIFF[SET.diff].name, tyre: () => CMP[SET.tyre || 'M'].name };
   function setupPanel(onChange) {
     const box = document.createElement('div'); box.className = 'rset';
     const tabs = document.createElement('div'); tabs.className = 'rtabs'; box.appendChild(tabs);
     SETUP.forEach(([k, label, fmtv]) => {
-      const lab = document.createElement('span'); lab.textContent = label; if (k !== 'mode' && k !== 'tyre') lab.className = 'ro'; const row = document.createElement('div'); if (k !== 'mode' && k !== 'tyre') row.className = 'ro';
+      const lab = document.createElement('span'); lab.textContent = label; if (!freeK(k)) lab.className = 'ro'; const row = document.createElement('div'); if (!freeK(k)) row.className = 'ro';
       lab.dataset.k = row.dataset.k = k;
-      OPT[k].forEach((v) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = fmtv(v); b.dataset.k = k; b.dataset.v = v; row.appendChild(b); });
+      optsOf(k).forEach((v) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = fmtv(v); b.dataset.k = k; b.dataset.v = v; row.appendChild(b); });
       box.appendChild(lab); box.appendChild(row);
     });
     let step = 0;
-    const steps = () => SETUP.map((s) => s[0]).filter((k) => SET.mode === 'race' || k === 'mode' || k === 'tyre');   // practice has no rivals, laps or level to pick
+    const steps = () => SETUP.map((s) => s[0]).filter((k) => SET.mode === 'race' || freeK(k));   // practice has no rivals, laps or level to pick
     const sync = () => {
-      box.querySelectorAll('div[data-k] button').forEach((b) => b.classList.toggle('on', String(SET[b.dataset.k]) === b.dataset.v)); box.classList.toggle('practice', SET.mode !== 'race');
+      box.querySelectorAll('div[data-k] button').forEach((b) => b.classList.toggle('on', valOf(b.dataset.k) === b.dataset.v)); box.classList.toggle('practice', SET.mode !== 'race');
       const list = steps(); step = Math.max(0, Math.min(step, list.length - 1)); const cur = list[step];
       box.classList.toggle('wiz', compact());
       box.querySelectorAll('[data-k]').forEach((n) => n.classList.toggle('cur', n.dataset.k === cur));
@@ -607,7 +609,9 @@ window.FRRace = function (G) {
     box.addEventListener('pointerdown', (e) => e.stopPropagation());
     box.addEventListener('click', (e) => {
       e.stopPropagation(); const t = e.target.closest('.rtabs button'); if (t) { step = +t.dataset.step; sync(); return; }
-      const b = e.target.closest('div[data-k] button'); if (!b) return; const k = b.dataset.k; SET[k] = k === 'mode' || k === 'tyre' ? b.dataset.v : +b.dataset.v; store.set('fr.race', SET);
+      const b = e.target.closest('div[data-k] button'); if (!b) return; const k = b.dataset.k;
+      if (k === 'aid') { const a = G.assist && G.assist(); if (a) a.setLevel(b.dataset.v === 'on' ? a.level || 2 : 0); if (box.classList.contains('wiz')) step = Math.min(step + 1, steps().length - 1); syncs.forEach((f) => f()); return; }
+      SET[k] = k === 'mode' || k === 'tyre' ? b.dataset.v : +b.dataset.v; store.set('fr.race', SET);
       if (box.classList.contains('wiz')) step = Math.min(step + 1, steps().length - 1);   // wizard: on to the next setting
       syncs.forEach((f) => f()); onChange();
     });
@@ -697,7 +701,7 @@ window.FRRace = function (G) {
 
   return {
     get state() { return R.state; }, get twoCompounds() { return twoCompounds(); }, get hold() { return R.hold; }, get draft() { return R.state === 'run' ? R.draft : 0; }, get racing() { return R.state !== 'off'; }, get results() { return R.results; },
-    SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, count: ROSTER.length, bootCount: LITE ? Math.min(ROSTER.length, SET.ai) : ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune,
+    SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, refreshSetup: () => syncs.forEach((f) => f()), count: ROSTER.length, bootCount: LITE ? Math.min(ROSTER.length, SET.ai) : ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune,
     startLights() { if (R.state === 'grid') { R.t = 0; } },
   };
 };

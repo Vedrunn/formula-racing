@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#06070a">
 <title>Formula Racing</title>
 <style>
   @font-face{font-family:"Montserrat";font-weight:800;src:url("assets/fonts/montserrat-800-cyrillic.woff2") format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;}
@@ -121,6 +125,7 @@
   #menu .btns{display:flex;gap:10px;margin:0 0 14px;flex-wrap:wrap}
   #openGarage,#openField{display:block;padding:9px 18px 7px;font-size:20px;width:max-content;background:rgba(243,238,226,.1)}
   #openField{background:rgba(56,217,107,.18);border-color:var(--leaf)}
+  #openFs{font:inherit;font-weight:800;color:var(--cream);background:rgba(243,238,226,.08);border:1px solid rgba(243,238,226,.18);cursor:pointer;letter-spacing:.14em;text-transform:uppercase;font-size:20px;padding:9px 18px 7px}
 
   /* start overlay */
   #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 9vh 7vw;background:linear-gradient(90deg,rgba(5,7,5,.78) 0%,rgba(5,7,5,.35) 45%,transparent 70%);transition:opacity .5s;cursor:pointer}
@@ -154,6 +159,61 @@
   #ldLabel{font-size:20px;letter-spacing:.2em;text-transform:uppercase;color:rgba(243,238,226,.82)}
   #ldTip{margin-top:26px;max-width:60ch;min-height:2.4em;font-size:17px;letter-spacing:.07em;line-height:1.25;color:rgba(243,238,226,.55);text-transform:uppercase}
   #loading.err #ldLabel{color:var(--hot)}
+  #busy{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(5,6,9,.8);color:var(--gold);font-size:28px;letter-spacing:.22em;text-transform:uppercase;text-align:center;padding:0 24px}
+  body.busy #busy{display:flex}
+  body.garage #rHud{opacity:0!important}   /* the race HUD (higher specificity than its own garage rule) must not draw over the garage when it is opened from the pause menu mid-race */
+
+  /* ===== phones and other small / touch screens ===== */
+  .onTouch{display:none} html.touch .onTouch{display:inline} html.touch .onKb{display:none}
+  html.touch,html.touch body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+  html.touch #gl,html.touch #menu{touch-action:none}
+  #rotate{position:fixed;inset:0;z-index:90;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#06070a;color:var(--cream);text-align:center;font-size:24px;letter-spacing:.14em;text-transform:uppercase;padding:0 30px;line-height:1.2}
+  #rotate svg{width:84px;height:84px;animation:rotPhone 2.6s ease-in-out infinite}
+  @keyframes rotPhone{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+  @media (orientation:portrait) and (max-width:700px){ html.touch #rotate{display:flex} }
+  @media (hover:none){ .cCard:hover{transform:none} }
+  @media (max-height:560px){
+    /* in-race HUD: small and out of the thumbs' way */
+    #tl{left:max(12px,env(safe-area-inset-left));top:8px} #tl .t{font-size:13px} #tl small{display:none}
+    #tr{right:max(12px,env(safe-area-inset-right));top:6px;font-size:11px;line-height:1.25;letter-spacing:.05em} #tr span{font-size:14px}
+    #bottom{bottom:max(6px,env(safe-area-inset-bottom));gap:1px}
+    #row{gap:8px} #gear{font-size:28px;width:24px} #spd{font-size:46px;min-width:98px} #unit{font-size:10px;width:28px;padding-bottom:2px}
+    #lights{margin-bottom:1px} #lights b{width:16px;height:5px;border-radius:1px}
+    #ers{font-size:9px;gap:5px} #ers div{width:90px;height:4px}
+    #tyres{left:max(12px,env(safe-area-inset-left));bottom:64px;font-size:9px;letter-spacing:.1em} #tyres b{font-size:15px} #tyreBar{width:84px;height:4px;margin-top:2px}
+    #tyres small{font-size:7px;margin-top:1px;max-width:110px;line-height:1.15} #tyreC{width:16px;height:16px;line-height:11px;font-size:9px;border-width:2px;margin-right:5px}
+    #minimap{left:auto;right:max(12px,env(safe-area-inset-right));bottom:auto;top:78px;width:128px;height:52px}
+    #toast{font-size:17px;top:19%;letter-spacing:.06em}
+    body #rPos{top:4px} body #rPos b{font-size:26px} body #rPos b i{font-size:12px} body #rPos div{font-size:10px;margin-top:1px;letter-spacing:.14em} body #rPos small{font-size:8px;height:10px;margin-top:1px}
+    body #rSec{margin-top:2px;gap:3px} body #rSec i{font-size:8px;padding:1px 4px 1px;min-width:46px;border-bottom-width:2px}
+    body #rTower{left:max(12px,env(safe-area-inset-left));top:56px;width:148px;font-size:9px;letter-spacing:.02em}
+    body #rTower .r{height:14px;margin-bottom:1px;padding:0 4px 0 0} body #rTower .p{width:16px} body #rTower .c{height:10px;margin-right:4px;width:3px} body #rTower .g{font-size:8px}
+    body #rTower .t{width:12px;height:12px;line-height:7px;font-size:7px;border-width:2px;margin:0 3px 0 1px} body #rTower .hd{font-size:7px;padding:0 0 1px 2px} body #rTower .pn{font-size:8px} body #rTower .fl{width:6px;height:6px}
+    body #rRC{top:50px} body #rRC .m{font-size:10px;padding:2px 8px 1px;border-left-width:3px} body #rRC .m b{font-size:7px;margin-right:6px}
+    body #rMap{right:max(12px,env(safe-area-inset-right));bottom:auto;top:78px;width:84px;height:84px}
+    body #rLights{top:13%;gap:7px;padding:6px 9px;border-radius:7px} body #rLights i{width:24px;height:24px;box-shadow:inset 0 0 0 3px #121316}
+    /* results + pause */
+    body #rRes .box{min-width:0;width:min(680px,96vw);max-height:96vh;overflow:auto;padding:10px 14px 10px}
+    body #rRes h2{font-size:24px;margin-bottom:1px} body #rRes .sub{font-size:9px;margin-bottom:5px;letter-spacing:.1em}
+    body #rRes table{font-size:11px} body #rRes td{padding:1px 5px} body #rRes .keys{margin-top:6px;font-size:11px} body #rRes .rbtns{margin-top:8px;gap:6px} body #rRes .rbtns button{padding:8px 12px 6px;font-size:13px}
+    body #pause .box{min-width:0;width:min(560px,96vw);max-height:96vh;padding:10px 16px 10px} body #pause h2{font-size:24px;margin-bottom:5px} body #pause h3{margin:8px 0 4px;font-size:9px}
+    body #pause .row{gap:6px} body #pause .row button{padding:7px 10px 5px;font-size:12px} body #pause .row span{font-size:12px;min-width:40px} body #pause .keys,body #pause h3:last-of-type{display:none} body #pause .note{font-size:11px;margin-top:4px;min-height:12px}
+    /* start menu: title, buttons and start on the left, the step-by-step race setup on the right */
+    #menu{display:grid;grid-template-columns:auto minmax(0,340px);align-content:center;justify-content:start;column-gap:26px;row-gap:0;padding:0 4vw 0 max(4vw,env(safe-area-inset-left));background:linear-gradient(90deg,rgba(5,7,5,.86) 0%,rgba(5,7,5,.55) 60%,rgba(5,7,5,.25) 100%)}
+    #menu .k{grid-column:1;font-size:9px;letter-spacing:.2em} #menu h1{grid-column:1;font-size:clamp(26px,10vh,36px);margin:2px 0 10px;line-height:1} #menu h1 br{display:none} #menu h1 em{margin-left:.22em} #menu p,#menu .keys{display:none}
+    #menu .rset{grid-column:2;grid-row:1 / span 5;align-self:center;margin:0;padding:8px;background:rgba(8,10,12,.6)}
+    #menu .btns{grid-column:1;display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0 0 10px;width:min(330px,52vw)}
+    #menu .btns button{width:auto;font-size:10px;padding:7px 8px 5px;letter-spacing:.05em;line-height:1.15;white-space:normal;text-align:center}
+    #menu .go{grid-column:1;font-size:14px;padding:8px 14px 6px;letter-spacing:.14em}
+    /* garage + circuit picker */
+    #gPanel{width:min(340px,60vw);padding:8px 12px 8px 12px} #gPanel h2{font-size:20px} #gTabs{margin:6px 0 5px;gap:4px} #gTabs button{font-size:11px;padding:6px 0 4px}
+    .pool{font-size:12px} .pool b{font-size:18px} .sname{font-size:12px} .sval{font-size:10px} .sub{font-size:9px} .srow{margin:3px 0 6px} .pm{width:28px;height:24px;font-size:17px} .segs i{height:13px} .note{font-size:9px;margin-top:6px}
+    .chip{font-size:10px;padding:5px 8px 3px} .lbl{font-size:10px} .vopt{font-size:11px;padding:5px 9px 3px} .vopt small{font-size:9px} #gDone{font-size:13px;padding:7px 0 5px} #gFoot{margin-top:8px}
+    #gView{bottom:8px;transform:none;left:auto;right:10px;gap:4px} #gView button{padding:6px 8px 4px;font-size:10px} #gHint{top:8px;right:10px;font-size:9px}
+    body #circuits{padding:2vh 3vw} body #circuits h2{font-size:24px} body #circuits .sub{font-size:9px;margin-bottom:8px} body #cGrid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+    body .cCard canvas{aspect-ratio:16/7} body .cCard .in{padding:6px 9px 8px} body .cCard .nm{font-size:16px} body .cCard .tg{font-size:8px} body .cCard .st{margin:4px 0 3px;font-size:9px;gap:10px} body .cCard .st b{font-size:14px} body .cCard .ds{font-size:9px;min-height:0} body .cCard .ft{margin-top:5px;gap:4px} body .cCard .ft i{font-size:7px;padding:3px 5px 2px}
+    body #cFoot{margin-top:8px;font-size:9px} body #cFoot span{display:none} body #cClose{font-size:12px;padding:6px 12px 4px}
+  }
 </style>
 </head>
 <body>
@@ -199,7 +259,7 @@
     <b>Q</b><span>Graphics quality</span>
   </div>
   <div class="btns"><button id="openCircuit" type="button">Circuit</button><button id="openGarage" type="button">Garage / stats and colours</button><button id="openField" type="button">Open field / go flat out</button></div>
-  <div class="go">Press any key to start</div>
+  <div class="go"><span class="onKb">Press any key to start</span><span class="onTouch">Tap to start</span></div>
 </div>
 
 <div id="garage">
@@ -213,6 +273,8 @@
   <div id="gView"><button class="on" data-v="auto">Auto</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="rear">Rear</button><button data-v="top">Top</button><button data-v="wheel">Wheel</button></div>
   <div id="gHint">Drag to turn the car</div>
 </div>
+<div id="busy"><div id="busyMsg"></div></div>
+<div id="rotate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18.5h2"/></svg><div>Turn your phone sideways</div></div>
 <div id="loading">
   <div class="ld-sweep"></div>
   <div class="ld-in">
@@ -242,7 +304,7 @@
     window.FRLoad = {
       log: [],
       set: function (p, label) { if (finished) return; cur = Math.max(cur, Math.min(1, p)); fill.style.transform = "scaleX(" + cur.toFixed(3) + ")"; pct.textContent = Math.round(cur * 100) + "%"; if (label) lab.textContent = label; this.log.push([+(performance.now() / 1000).toFixed(2), Math.round(cur * 100), label || ""]); },
-      done: function () { if (finished) return; finished = true; clearInterval(tmr); fill.style.transform = "scaleX(1)"; pct.textContent = "100%"; lab.textContent = "Ready"; setTimeout(function () { box.classList.add("gone"); document.body.classList.add("ready"); setTimeout(function () { box.style.display = "none"; }, 800); }, 220); },
+      done: function () { if (finished) return; finished = true; clearInterval(tmr); if (window.FR_BOOT) { window.FR_BOOT.ready = true; window.FR_BOOT.clear(); } fill.style.transform = "scaleX(1)"; pct.textContent = "100%"; lab.textContent = "Ready"; setTimeout(function () { box.classList.add("gone"); document.body.classList.add("ready"); setTimeout(function () { box.style.display = "none"; }, 800); }, 220); },
       fail: function (msg) { if (finished) return; clearInterval(tmr); box.classList.add("err"); lab.textContent = "Something went wrong"; tip.textContent = String(msg).slice(0, 240); }
     };
     window.addEventListener("error", function (e) { window.FRLoad.fail((e.message || "script error") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")); });
@@ -252,12 +314,28 @@
 
 <script>
   // car texture scale: 3 (6144 px along the car) when the GPU allows 8k textures, else 2; add ?tex=2 to force the smaller size
-  (function () { var q = 2; try { var c = document.createElement("canvas"), g = c.getContext("webgl2") || c.getContext("webgl"); if (g && g.getParameter(g.MAX_TEXTURE_SIZE) >= 8192) q = 3; } catch (e) {} var m = /[?&]tex=(\d)/.exec(location.search); if (m) q = Math.max(1, Math.min(3, +m[1])); window.FR_TEXQ = q; })();
+  (function () { var q = 2, mt = 4096; try { var c = document.createElement("canvas"), g = c.getContext("webgl2") || c.getContext("webgl"); if (g) { mt = g.getParameter(g.MAX_TEXTURE_SIZE) || 4096; if (mt >= 8192) q = 3; var lc = g.getExtension("WEBGL_lose_context"); if (lc) lc.loseContext(); } } catch (e) {}   // the probe context is released at once (phones allow only a handful)
+    window.FR_MAXTEX = mt;
+    // device profile. FR_LITE: 0 full (desktop), 1 phone / tablet (smaller textures, shadows and render size, no MSAA, rivals built on demand, open field built on demand),
+    // 2 minimal (an earlier attempt on this device never finished loading: the browser killed the page). ?lite / ?lite=2 forces it, ?full turns it off.
+    var S = location.search, touch = false, lite = 0, m;
+    try { touch = (window.matchMedia && matchMedia("(pointer:coarse)").matches) || (navigator.maxTouchPoints > 1 && /Android|iPhone|iPad|iPod|Mobile|Macintosh/.test(navigator.userAgent)); } catch (e) {}
+    if (touch) { lite = 1; try { if (+localStorage.getItem("fr.boot") >= 1) lite = 2; } catch (e) {} }
+    if (/[?&]full\b/.test(S)) lite = 0;
+    if ((m = /[?&]lite(?:=(\d))?/.exec(S))) lite = m[1] == null ? 1 : Math.min(2, +m[1]);
+    window.FR_LITE = lite; window.FR_TOUCH = touch || /[?&]touch\b/.test(S);
+    if (window.FR_TOUCH) document.documentElement.classList.add("touch");
+    if (lite) document.documentElement.classList.add("lite");
+    // crash marker: set while loading, cleared when the game is ready or the page is left on purpose. If the browser kills the page (out of memory) it stays set and the next load starts in the minimal profile.
+    window.FR_BOOT = { arm: function () { if (!touch) return; try { localStorage.setItem("fr.boot", String((+localStorage.getItem("fr.boot") || 0) + 1)); } catch (e) {} }, clear: function () { try { localStorage.removeItem("fr.boot"); } catch (e) {} } };
+    window.FR_BOOT.arm(); window.addEventListener("pagehide", function () { if (!window.FR_BOOT.ready) window.FR_BOOT.clear(); });
+    if (lite) q = 1;
+    if ((m = /[?&]tex=(\d)/.exec(S))) q = Math.max(1, Math.min(3, +m[1])); window.FR_TEXQ = q; })();
 </script>
 <script>
   // the game scripts are heavy (they build the whole world synchronously), so start them only after the loading screen has had a chance to paint
   (function () {
-    var list = ["lib/three.min.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/race.js", "src/game.js"];
+    var list = ["lib/three.min.js", "src/lite.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/race.js", "src/game.js", "src/touch.js"];
     var started = false;   // rAF and the fallback timer can both fire (a tab opened in the background): load once
     function go() { if (started) return; started = true; list.forEach(function (src) { var e = document.createElement("script"); e.src = src; e.async = false; e.onerror = function () { window.FRLoad.fail("could not load " + src); }; document.body.appendChild(e); }); }
     requestAnimationFrame(function () { setTimeout(go, 60); });

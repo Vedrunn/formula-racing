@@ -30,7 +30,8 @@ window.FRRace = function (G) {
     { name: 'LEGEND', cap: 0.92, ratio: 0.97, vtop: 1.01, brk: 42, acc: 1.02, react: [0.11, 0.2], ahead: 0, hunt: 0.016, mist: 0, defend: 1, grid: 1, spread: 0.01 },
   ];
   const OPT = { mode: ['race', 'practice'], ai: [3, 5, 7, 9], laps: [3, 5, 8, 12], diff: [0, 1, 2, 3, 4], tyre: ['S', 'M', 'H'] };
-  const SET = Object.assign({ mode: 'race', ai: 7, laps: 5, diff: 2 }, store.get('fr.race', {}));
+  const LITE = window.FR_LITE | 0;   // phone / tablet profile: rivals are built when a race needs them, and the default field is smaller
+  const SET = Object.assign({ mode: 'race', ai: LITE ? 5 : 7, laps: 5, diff: 2 }, store.get('fr.race', {}));
   if (!SET.lv) { if (SET.diff === 2) SET.diff = 3; SET.lv = 2; store.set('fr.race', SET); }   // 3 levels became 5: the old HARD (too easy) moves up to ELITE
   Object.keys(OPT).forEach((k) => { if (!OPT[k].includes(SET[k])) SET[k] = OPT[k][k === 'mode' ? 0 : k === 'diff' ? 2 : 1]; });
 
@@ -167,6 +168,7 @@ window.FRRace = function (G) {
   function placeAI(ai, u, d) { ai.u = (u + NS) % NS; ai.d = d; ai.dv = 0; ai.v = 0; ai.yawR = 0; ai.a = 0; pose(ai, 0); ai.h = ai.hT; }
   function configure() {
     const n = SET.mode === 'race' ? SET.ai : 0; R.field = n;
+    while (ais.length < Math.min(n, ROSTER.length)) buildCar(ais.length);   // phones build rivals on demand (boot only makes the ones the saved setup uses)
     ais.forEach((ai, i) => { ai.on = i < n; ai.car.root.visible = ai.on; if (ai.on) tune(ai); });
   }
   function setupGrid() {
@@ -506,12 +508,23 @@ window.FRRace = function (G) {
   .rset div{display:flex;gap:6px} .rset button{padding:6px 13px 4px;font-size:17px;background:rgba(244,244,242,.08);border:1px solid rgba(244,244,242,.25);color:var(--cream);font-family:var(--font);font-weight:800;letter-spacing:.08em;cursor:pointer}
   .rset button.on{background:var(--hot);border-color:var(--hot);color:#fff}
   .rset.practice .ro{opacity:.3;pointer-events:none}
+  .rset .rtabs{display:none}
+  .rset.wiz{display:flex;flex-direction:column;align-items:stretch;gap:7px;width:100%;max-width:360px;margin:0}
+  .rset.wiz > span{display:none!important} .rset.wiz > div[data-k]{display:none} .rset.wiz > div[data-k].cur{display:flex;flex-wrap:wrap;gap:5px}
+  .rset.wiz .rtabs{display:flex;gap:4px} .rset.wiz .rtabs button{flex:1 1 0;min-width:0;padding:4px 2px 3px;background:rgba(244,244,242,.08);border:1px solid rgba(244,244,242,.2);color:var(--cream);font-family:var(--font);font-weight:800;line-height:1.1;display:flex;flex-direction:column;align-items:center;gap:1px}
+  .rset.wiz .rtabs small{font-size:7px;letter-spacing:.14em;color:rgba(244,244,242,.55)} .rset.wiz .rtabs b{font-size:11px;letter-spacing:.04em;font-weight:800;white-space:nowrap}
+  .rset.wiz .rtabs button.on{border-color:var(--hot);background:rgba(225,6,0,.28)}
+  .rset.wiz > div[data-k] button{flex:1 1 auto;padding:9px 8px 7px;font-size:14px}
+  #rRes .rbtns{display:none;gap:8px;margin-top:12px;flex-wrap:wrap} html.touch #rRes .rbtns{display:flex} html.touch #rRes .keys{display:none}
+  #rRes .rbtns button{padding:11px 18px 9px;font:800 16px var(--font);letter-spacing:.12em;color:var(--cream);background:rgba(244,244,242,.1);border:1px solid rgba(244,244,242,.3)} #rRes .rbtns button.main{background:var(--hot);border-color:var(--hot);color:#fff}
   `;
   document.head.appendChild(css);
   const hud = document.createElement('div'); hud.id = 'rHud';
   hud.innerHTML = '<div id="rPos"><b>P1<i>/10</i></b><div>LAP 1 / 5</div><small></small><div id="rSec"><i>S1</i><i>S2</i><i>S3</i></div></div><div id="rRC"></div><div id="rTower"></div><canvas id="rMap" width="420" height="420"></canvas><div id="rLights"><i></i><i></i><i></i><i></i><i></i></div>';
   document.body.appendChild(hud);
   const res = document.createElement('div'); res.id = 'rRes'; document.body.appendChild(res);
+  res.addEventListener('pointerdown', (e) => e.stopPropagation());
+  res.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button[data-k]'); if (b) key(b.dataset.k); });   // touch: the results keys as buttons
   const posB = hud.querySelector('#rPos b'), posL = hud.querySelector('#rPos div'), posS = hud.querySelector('#rPos small'), tower = $('rTower'), lightsEl = $('rLights'), lightEls = Array.from(lightsEl.children), mapCv = $('rMap'), mx = mapCv.getContext('2d');
   const secEls = Array.from(hud.querySelectorAll('#rSec i')), rcEl = $('rRC');
   function showSector(s, t, col) { const e = secEls[s]; e.textContent = 'S' + (s + 1) + '  ' + t.toFixed(3); e.className = col; if (s === 0) { secEls[1].classList.add('old'); secEls[2].classList.add('old'); } }
@@ -557,7 +570,8 @@ window.FRRace = function (G) {
     const bestTxt = !P.dnf && pi < prevBest ? (prevBest < 99 ? '  ·  NEW BEST FINISH (WAS P' + prevBest + ')' : '') : prevBest < 99 ? '  ·  BEST FINISH HERE P' + prevBest : '';
     res.innerHTML = `<div class="box"><h2>${P.dnf ? 'Did not <em>finish.</em>' : pi === 1 ? 'Winner<em>.</em>' : 'Finished <em>P' + pi + '</em>'}</h2><div class="sub">${G.circuitName().toUpperCase()}  ·  ${R.laps} LAPS  ·  ${DIFF[SET.diff].name}  ·  BEST LAP ${P.best ? fmt(P.best) : '-'}${bestTxt}${R.fl ? '  ·  FASTEST LAP ' + (R.fl.c === P ? 'YOU' : R.fl.c.R.code) + ' ' + fmt(R.fl.t) : ''}</div>
       <table><tr style="color:rgba(244,244,242,.5);font-size:14px;letter-spacing:.2em"><td>POS</td><td></td><td>DRIVER</td><td>TEAM</td><td>TIME / GAP</td><td>BEST LAP</td><td>TYRES</td><td>PTS</td></tr>${rows}</table>
-      <div class="keys"><b>ENTER</b> RACE AGAIN &nbsp; · &nbsp; <b>P</b> FREE PRACTICE &nbsp; · &nbsp; <b>ESC</b> COOL-DOWN LAP</div></div>`;
+      <div class="keys"><b>ENTER</b> RACE AGAIN &nbsp; · &nbsp; <b>P</b> FREE PRACTICE &nbsp; · &nbsp; <b>ESC</b> COOL-DOWN LAP</div>
+      <div class="rbtns"><button type="button" data-k="Enter" class="main">RACE AGAIN</button><button type="button" data-k="KeyP">FREE PRACTICE</button><button type="button" data-k="Escape">COOL-DOWN LAP</button></div></div>`;
     res.classList.add('show'); R.results = true;
     try { const k = 'fr.podium.' + G.circuitId(), b = +localStorage.getItem(k) || 99; if (!P.dnf && pi < b) localStorage.setItem(k, String(pi)); } catch (e) { /* storage blocked */ }
   }
@@ -567,19 +581,39 @@ window.FRRace = function (G) {
   const SETUP = [['mode', 'MODE', (v) => v.toUpperCase()], ['ai', 'RIVALS', String], ['laps', 'LAPS', String], ['diff', 'AI LEVEL', (v) => DIFF[v].name], ['tyre', 'START TYRES', (v) => CMP[v].name]];
   // the same panel sits on the start menu (changes apply at once: nothing is running) and in the pause menu (they apply on restart)
   const syncs = [];
+  // On a phone (touch, or a short screen) the panel is a step-by-step wizard instead of five rows: a tab strip shows what is picked so far, only the current
+  // setting's options are on screen, and choosing one moves on to the next step (tap a tab to go back).
+  const compact = () => document.documentElement.classList.contains('touch') || window.innerHeight <= 560;
+  const TABTXT = { mode: () => SET.mode.toUpperCase(), ai: () => String(SET.ai), laps: () => String(SET.laps), diff: () => DIFF[SET.diff].name, tyre: () => CMP[SET.tyre || 'M'].name };
   function setupPanel(onChange) {
     const box = document.createElement('div'); box.className = 'rset';
+    const tabs = document.createElement('div'); tabs.className = 'rtabs'; box.appendChild(tabs);
     SETUP.forEach(([k, label, fmtv]) => {
       const lab = document.createElement('span'); lab.textContent = label; if (k !== 'mode' && k !== 'tyre') lab.className = 'ro'; const row = document.createElement('div'); if (k !== 'mode' && k !== 'tyre') row.className = 'ro';
+      lab.dataset.k = row.dataset.k = k;
       OPT[k].forEach((v) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = fmtv(v); b.dataset.k = k; b.dataset.v = v; row.appendChild(b); });
       box.appendChild(lab); box.appendChild(row);
     });
-    const sync = () => { box.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(SET[b.dataset.k]) === b.dataset.v)); box.classList.toggle('practice', SET.mode !== 'race'); };
+    let step = 0;
+    const steps = () => SETUP.map((s) => s[0]).filter((k) => SET.mode === 'race' || k === 'mode' || k === 'tyre');   // practice has no rivals, laps or level to pick
+    const sync = () => {
+      box.querySelectorAll('div[data-k] button').forEach((b) => b.classList.toggle('on', String(SET[b.dataset.k]) === b.dataset.v)); box.classList.toggle('practice', SET.mode !== 'race');
+      const list = steps(); step = Math.max(0, Math.min(step, list.length - 1)); const cur = list[step];
+      box.classList.toggle('wiz', compact());
+      box.querySelectorAll('[data-k]').forEach((n) => n.classList.toggle('cur', n.dataset.k === cur));
+      tabs.innerHTML = list.map((k, i) => '<button type="button" data-step="' + i + '" class="' + (i === step ? 'on' : '') + '"><small>' + SETUP.find((s) => s[0] === k)[1] + '</small><b>' + TABTXT[k]() + '</b></button>').join('');
+    };
     syncs.push(sync);
     box.addEventListener('pointerdown', (e) => e.stopPropagation());
-    box.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; SET[k] = k === 'mode' || k === 'tyre' ? b.dataset.v : +b.dataset.v; store.set('fr.race', SET); syncs.forEach((f) => f()); onChange(); });
+    box.addEventListener('click', (e) => {
+      e.stopPropagation(); const t = e.target.closest('.rtabs button'); if (t) { step = +t.dataset.step; sync(); return; }
+      const b = e.target.closest('div[data-k] button'); if (!b) return; const k = b.dataset.k; SET[k] = k === 'mode' || k === 'tyre' ? b.dataset.v : +b.dataset.v; store.set('fr.race', SET);
+      if (box.classList.contains('wiz')) step = Math.min(step + 1, steps().length - 1);   // wizard: on to the next setting
+      syncs.forEach((f) => f()); onChange();
+    });
     sync(); return box;
   }
+  window.addEventListener('resize', () => syncs.forEach((f) => f()));
   { const menu = $('menu'), btns = menu && menu.querySelector('.btns'); if (btns) btns.parentNode.insertBefore(setupPanel(() => setupGrid()), btns); }
 
   // ------------------------------------------------------------------ main update (called from the game's step, same dt)
@@ -663,7 +697,7 @@ window.FRRace = function (G) {
 
   return {
     get state() { return R.state; }, get twoCompounds() { return twoCompounds(); }, get hold() { return R.hold; }, get draft() { return R.state === 'run' ? R.draft : 0; }, get racing() { return R.state !== 'off'; }, get results() { return R.results; },
-    SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, count: ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune,
+    SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, count: ROSTER.length, bootCount: LITE ? Math.min(ROSTER.length, SET.ai) : ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune,
     startLights() { if (R.state === 'grid') { R.t = 0; } },
   };
 };

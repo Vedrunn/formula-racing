@@ -29,6 +29,12 @@ An arcade single-seater racing game that runs in the browser (Three.js, no build
 
 Pit lane is to the right of the start straight: stop in box 5 for fresh tyres.
 
+## Phones and tablets
+
+Play in landscape. Touch devices get on-screen controls: drag in the left half to steer (analog), GAS / BRAKE / BOOST / DRIFT on the right, and menu / camera / back-on-track / full-screen buttons top left. In the pit lane, tap S / M / H to choose the next tyres. The race setup is a step-by-step wizard instead of one big panel.
+
+Phones start in a lighter profile (smaller textures and shadows, no MSAA, fewer rivals built up front, open field built on first use). If a browser ever kills the page while loading, the next load starts in an even lighter profile automatically. URL switches: `?lite` / `?lite=2` force the light profiles, `?full` forces the desktop one, `?touch` shows the touch controls on a desktop (for testing).
+
 ## Run locally
 
 ```

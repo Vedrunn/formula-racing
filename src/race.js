@@ -636,8 +636,8 @@ window.FRRace = function (G) {
     }
     if (R.t > 1.2 && lightsEl.classList.contains('on')) drawLights();
     trackPlayer(dt);
-    if (R.state === 'run' && !P.finishT && R.t > 3) {   // track limits: all four wheels past the white line
-      P.offT = S.onGrass && S.vf > 12 ? (P.offT || 0) + dt : 0;   // fully off for most of a second: brushing the line (or a quick run wide) doesn't count
+    if (R.state === 'run' && !P.finishT && R.t > 3) {   // track limits: the whole car past the white line and the kerb (S.pastLimit, game.js)
+      P.offT = S.pastLimit && S.vf > 12 ? (P.offT || 0) + dt : 0;   // fully off for most of a second: brushing the line (or a quick run wide) doesn't count
       if (P.offT > TL.hold && !P.offNow) {
         P.offNow = true; P.lapDel = true; P.secOK = false; P.tl++;
         if (P.tl <= TL.warns) rc('TRACK LIMITS  ·  LAP DELETED  ·  WARNING ' + P.tl + ' OF ' + TL.warns, 'y');

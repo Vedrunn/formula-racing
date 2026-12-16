@@ -1122,7 +1122,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     vf = S.vx * fwx + S.vz * fwz; let vl = S.vx * rtx + S.vz * rtz; const f0 = vf;
     // where are we on the circuit? (grass drag + lap timing)
     const FLD = world === 'field';
-    const qc = FLD ? { i: S.hint, d: 0 } : trackQuery(S.x, S.z, S.hint, 30); S.hint = qc.i; const inLaneZ = !FLD && PITSTOP && inPit(qc.i) && qc.d > PITSTOP.laneIn(qc.i) - 0.3 && qc.d < PITSTOP.laneOut(qc.i) + 0.3; S.onGrass = FLD ? false : !inLaneZ && Math.abs(qc.d) > HALF + 1.0; S.gravel = !FLD && S.onGrass && (qc.d > 0 ? BARR[qc.i] : BARL[qc.i]) - BARRIER > 2.5;
+    const qc = FLD ? { i: S.hint, d: 0 } : trackQuery(S.x, S.z, S.hint, 30); S.hint = qc.i; const inLaneZ = !FLD && PITSTOP && inPit(qc.i) && qc.d > PITSTOP.laneIn(qc.i) - 0.3 && qc.d < PITSTOP.laneOut(qc.i) + 0.3; S.onGrass = FLD ? false : !inLaneZ && Math.abs(qc.d) > HALF + 1.0; S.pastLimit = !FLD && S.onGrass && Math.abs(qc.d) > HALF + 2.2;   // onGrass = the grass slows you (centre 1 m past the road edge). pastLimit = the track-limit rule: the WHOLE car is beyond the white line AND the kerb (wheels ~0.8 m from the centre, kerb to 8.6 m), so a wheel on the kerb or just over the line never counts S.gravel = !FLD && S.onGrass && (qc.d > 0 ? BARR[qc.i] : BARL[qc.i]) - BARRIER > 2.5;
     if (FLD) { const sm = field.sample(S.x, S.z); S.dirt = !sm.asphalt; S.onKerb = false; } else { S.dirt = false; }
     if (!FLD) { const kt = TR[qc.i]; S.onKerb = !S.onGrass && Math.abs(kt.k) > 0.009 && Math.sign(kt.k) === Math.sign(qc.d) && Math.abs(qc.d) > HALF - 0.8; }   // wheels on the corner kerb (feeds the rumble)
     if (S.timing) S.lapT += dt;
@@ -1132,7 +1132,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       S.timing = true; S.lapT = 0; S.lap++; S.offLap = false; S.asst = !!(ASSIST && ASSIST.level);
     }
     if (!FLD) S.prevIdx = qc.i;
-    S.offT = !FLD && S.onGrass && Math.abs(vf) > 12 ? (S.offT || 0) + dt : 0; if (S.offT > 0.8) S.offLap = true;   // all four wheels past the white line for most of a second: the lap won't count (practice; same forgiving limit as the race)
+    S.offT = !FLD && S.pastLimit && Math.abs(vf) > 12 ? (S.offT || 0) + dt : 0; if (S.offT > 0.8) S.offLap = true;   // all four wheels past the white line for most of a second: the lap won't count (practice; same forgiving limit as the race)
     let a = 0; const air = S.air; S.boostT = Math.max(0, S.boostT - dt);
     if (thr) {
       let tq = 1;

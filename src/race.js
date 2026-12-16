@@ -150,7 +150,9 @@ window.FRRace = function (G) {
   const R = { state: 'off', t: 0, lights: 0, lightT: 0, outAt: 0, laps: SET.laps, field: 0, hold: false, draft: 0, ghostT: 0, results: null, doneT: 0, contacts: 0, contactsP: 0, secB: [0, 0, 0], fl: null, flMsgT: -99, showInt: false, resT: 0, blue: 0, blueMsgT: -99 };
   // F1 rules used here: points 25-18-15-12-10-8-6-4-2-1 (no fastest-lap point since 2025); a dry race needs two different compounds (5+ laps here);
   // Overtake Mode (2026, replaces DRS): within 1 s of the car ahead at the line = stronger, cheaper battery deployment for the next lap;
-  // track limits: the lap is deleted, the third offence brings the black-and-white flag, every one after that a 5 s penalty.
+  // track limits (forgiving: a phone driver runs wide now and then): fully off the road for TL.hold s deletes the lap, the first TL.warns offences are warnings only, the next one brings the
+  // black-and-white flag, every one after that a TL.pen s penalty.
+  const TL = { hold: 0.8, warns: 4, pen: 3 };
   const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
   const SB1 = Math.round(NS / 3), SB2 = Math.round((2 * NS) / 3), secOf = (u) => (u < SB1 ? 0 : u < SB2 ? 1 : 2);
   const twoCompounds = () => SET.mode === 'race' && R.laps >= 5;
@@ -635,12 +637,12 @@ window.FRRace = function (G) {
     if (R.t > 1.2 && lightsEl.classList.contains('on')) drawLights();
     trackPlayer(dt);
     if (R.state === 'run' && !P.finishT && R.t > 3) {   // track limits: all four wheels past the white line
-      P.offT = S.onGrass && S.vf > 12 ? (P.offT || 0) + dt : 0;   // a quarter of a second fully off: brushing the line doesn't count
-      if (P.offT > 0.25 && !P.offNow) {
+      P.offT = S.onGrass && S.vf > 12 ? (P.offT || 0) + dt : 0;   // fully off for most of a second: brushing the line (or a quick run wide) doesn't count
+      if (P.offT > TL.hold && !P.offNow) {
         P.offNow = true; P.lapDel = true; P.secOK = false; P.tl++;
-        if (P.tl < 3) rc('TRACK LIMITS  ·  LAP DELETED  ·  WARNING ' + P.tl + ' OF 3', 'y');
-        else if (P.tl === 3) rc('BLACK AND WHITE FLAG  ·  TRACK LIMITS  ·  NEXT ONE IS A PENALTY', 'bw');
-        else { P.pen += 5; rc('5 SECOND TIME PENALTY  ·  TRACK LIMITS', 'r'); AUD.beep(440, 0.25); }
+        if (P.tl <= TL.warns) rc('TRACK LIMITS  ·  LAP DELETED  ·  WARNING ' + P.tl + ' OF ' + TL.warns, 'y');
+        else if (P.tl === TL.warns + 1) rc('BLACK AND WHITE FLAG  ·  TRACK LIMITS  ·  NEXT ONE IS A PENALTY', 'bw');
+        else { P.pen += TL.pen; rc(TL.pen + ' SECOND TIME PENALTY  ·  TRACK LIMITS', 'r'); AUD.beep(440, 0.25); }
       }
       if (!S.onGrass && Math.abs(P.d) < HALF) { if ((P.onT += dt) > 1) P.offNow = false; } else P.onT = 0;
     }

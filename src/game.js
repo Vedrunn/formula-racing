@@ -1132,7 +1132,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       S.timing = true; S.lapT = 0; S.lap++; S.offLap = false; S.asst = !!(ASSIST && ASSIST.level);
     }
     if (!FLD) S.prevIdx = qc.i;
-    S.offT = !FLD && S.onGrass && Math.abs(vf) > 12 ? (S.offT || 0) + dt : 0; if (S.offT > 0.25) S.offLap = true;   // all four wheels past the white line: the lap won't count
+    S.offT = !FLD && S.onGrass && Math.abs(vf) > 12 ? (S.offT || 0) + dt : 0; if (S.offT > 0.8) S.offLap = true;   // all four wheels past the white line for most of a second: the lap won't count (practice; same forgiving limit as the race)
     let a = 0; const air = S.air; S.boostT = Math.max(0, S.boostT - dt);
     if (thr) {
       let tq = 1;

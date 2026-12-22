@@ -7,7 +7,7 @@
 //    and cast shadows, far ones use the light version; a light wind sways the crowns in the vertex shader.
 (function () {
   window.FRTrees = function (c) {
-    const { T, scene, mkCanvas, finish, normalFromCanvas, AN } = c, PI = Math.PI, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+    const { T, scene, mkCanvas, finish, normalFromCanvas, AN } = c, ENV = c.env || {}, SNOW = ENV.snowTrees || 0, PI = Math.PI, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
     const TIME = { value: 0 };
     function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -32,6 +32,9 @@
         for (let k = 0; k < (small ? 130 : 70); k++) { const a = r(0, PI * 2), d = Math.sqrt(R()) * S * 0.46; items.push([S / 2 + Math.cos(a) * d, S * 0.5 + Math.sin(a) * d * 0.95, r(0, PI * 2)]); }
         items.sort((a, b) => a[1] - b[1]);   // far (top) leaves first, so lower ones overlap them like on a real twig
         items.forEach(([px, py, an]) => { const len = small ? r(30, 46) : r(44, 66), wid = len * (small ? r(0.34, 0.48) : r(0.26, 0.38)), dark = clamp(1 - py / S) * 0; leaf(px, py, an, len, wid, r(hue[0], hue[1]), r(sat[0], sat[1]), r(lit[0], lit[1]) - dark * 6); });
+      } else if (kind === 'palm') { // one pinnate frond, base at the bottom centre: a rib with long drooping leaflets
+        x.strokeStyle = 'hsl(60,34%,34%)'; x.lineWidth = 9; x.beginPath(); x.moveTo(S / 2, S); x.lineTo(S / 2, 14); x.stroke();
+        for (let k = 0; k < 58; k++) { const t = k / 57, py = S * 0.95 - t * S * 0.92, l = 215 * Math.pow(Math.sin(PI * (0.1 + 0.86 * t)), 0.7) * r(0.85, 1.05); for (const sg of [-1, 1]) { const a = -PI / 2 + sg * (1.15 - 0.6 * t + r(-0.08, 0.08)), h = r(74, 96), li = r(24, 40); x.fillStyle = `hsl(${h},${r(34, 52)}%,${li}%)`; const ex = S / 2 + Math.cos(a) * l, ey = py + Math.sin(a) * l + l * 0.12, nx = -Math.sin(a) * 7, ny = Math.cos(a) * 7; x.beginPath(); x.moveTo(S / 2, py); x.quadraticCurveTo((S / 2 + ex) / 2 + nx, (py + ey) / 2 + ny, ex, ey); x.quadraticCurveTo((S / 2 + ex) / 2 - nx, (py + ey) / 2 - ny, S / 2, py - 3); x.fill(); } }
       } else { // spruce: a bough with fine needles, two side boughs
         const bough = (ox, oy, ang, len, depth) => {
           let px = ox, py = oy, an = ang; const n = Math.floor(len / 6);
@@ -67,13 +70,14 @@
           { float ph = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.47; float hh = max(position.y, 0.0); float a = 0.0046 * hh * hh * ${amp.toFixed(3)};
             transformed.x += (sin(uTime * 1.25 + ph) + 0.35 * sin(uTime * 3.1 + ph * 2.3 + position.x * 2.0)) * a;
             transformed.z += (cos(uTime * 1.05 + ph * 1.4) + 0.3 * sin(uTime * 2.7 + position.z * 2.0 + ph)) * a * 0.8; }`);
-        if (mat.userData.leaf) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);   // spherical normals: the same on both faces of a card');
+        if (mat.userData.leaf) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);   // spherical normals: the same on both faces of a card' + (SNOW ? `
+  { float up = (vNormal * mat3(viewMatrix)).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.86, 0.94) * (0.72 + 0.28 * vColor.g), ${SNOW.toFixed(2)} * smoothstep(0.1, 0.75, up + 0.55 * (vUv.y - 0.5))); }` : ''));
       };
       mat.customProgramCacheKey = () => 'sway' + amp + (mat.userData.leaf ? 'L' : 'B');
     };
     sway(barkMat, 0.7);
     const leafMat = (tex, amp) => { const m = new T.MeshStandardMaterial({ map: tex, vertexColors: true, alphaTest: 0.42, alphaToCoverage: true, side: T.DoubleSide, roughness: 0.78, metalness: 0, emissive: 0x16300a, emissiveIntensity: 0.35, envMapIntensity: 0.8 }); m.userData.leaf = true; sway(m, amp); return m; };
-    const MAT = { oak: leafMat(sprayTexture('oak', 11), 1.0), poplar: leafMat(sprayTexture('poplar', 23), 1.5), spruce: leafMat(sprayTexture('spruce', 37), 0.55), bush: leafMat(sprayTexture('oak', 53), 0.35) };
+    const MAT = { oak: leafMat(sprayTexture('oak', 11), 1.0), poplar: leafMat(sprayTexture('poplar', 23), 1.5), spruce: leafMat(sprayTexture('spruce', 37), 0.55), bush: leafMat(sprayTexture('oak', 53), 0.35), palm: leafMat(sprayTexture('palm', 61), 0.7) };
 
     // ---------------------------------------------------------------- geometry accumulation
     function Acc() { return { p: [], n: [], c: [], uv: [], i: [], v: 0 }; }
@@ -149,6 +153,17 @@
         for (let k = 0; k < (hi ? 8 : 0); k++) { const th = R() * 6.28, y = 1.0 + R() * 1.4; branch(W, R, [0, y, 0], [Math.cos(th) * 0.9, y - 0.2, Math.sin(th) * 0.9], 0.05, 0.02, 0.1); }   // dead stubs low on the trunk
         return { leaves: toGeo(L), wood: toGeo(W) };
       },
+      palm(hi, seed) {
+        const R = rng(seed), L = Acc(), W = Acc(), H = 8.2 + R() * 1.6, bend = 0.9 + R() * 0.9, tp = [], tr = [];
+        for (let k = 0; k <= 8; k++) { const t = k / 8; tp.push([bend * t * t, t * H, 0.25 * Math.sin(t * 3)]); tr.push(0.3 - 0.13 * t + (k === 0 ? 0.14 : 0) + (k === 8 ? 0.07 : 0)); } tube(W, tp, tr, hi ? 9 : 6, 0.9, 1.05);
+        const top = tp[8], n = hi ? 19 : 12, seg = hi ? 5 : 3;
+        for (let k = 0; k < n; k++) {
+          const a = k * 2.39996 + R() * 0.3, len = 3.5 + R() * 0.9, wd = 0.95, ca = Math.cos(a), sa = Math.sin(a), b0 = L.v, old = k > n - 4 ? 0.72 : 1; let px = 0, py = 0, e = 1.15 - 1.75 * (k / n) + (R() - 0.5) * 0.2;
+          for (let j = 0; j <= seg; j++) { const t = j / seg, sag = 0.3 * wd * Math.sin(PI * (0.15 + 0.8 * t)); for (const s of [-1, 0, 1]) { L.p.push(top[0] + ca * px - sa * s * wd, top[1] + py - Math.abs(s) * sag, top[2] + sa * px + ca * s * wd); const nn = nrm(ca * 0.35, 1, sa * 0.35); L.n.push(nn[0], nn[1], nn[2]); const v = (0.55 + 0.5 * t) * old; L.c.push(v * (old < 1 ? 1.5 : 1), v, v * 0.85); L.uv.push((s + 1) / 2, t); } px += Math.cos(e) * len / seg; py += Math.sin(e) * len / seg; e -= 1.35 / seg; }
+          for (let j = 0; j < seg; j++) for (let s = 0; s < 2; s++) { const i0 = b0 + j * 3 + s; L.i.push(i0, i0 + 1, i0 + 3, i0 + 1, i0 + 4, i0 + 3); } L.v += (seg + 1) * 3;
+        }
+        return { leaves: toGeo(L), wood: toGeo(W) };
+      },
       bush(hi, seed) {
         const R = rng(seed), L = Acc(), W = Acc(), cy0 = 0.85, rx = 1.2, ry = 0.85, radial = (x, y, z) => nrm(x / rx, (y - cy0) / ry, z / rx), ao = (x, y, z) => { const d = Math.min(1, Math.hypot(x / rx, (y - cy0) / ry, z / rx)); return clamp(0.34 + 0.8 * d * d + 0.18 * (y - cy0), 0.3, 1.12); };
         const n = hi ? 22 : 9; for (let k = 0; k < n; k++) { const th = R() * PI * 2, ph = Math.acos(1 - R() * 1.7), u = 0.5 + 0.5 * R(), cx = Math.sin(ph) * Math.cos(th) * rx * u, cy = cy0 + Math.cos(ph) * ry * u, cz = Math.sin(ph) * Math.sin(th) * rx * u, rd = radial(cx, cy, cz), sz = (hi ? 0.62 : 0.9) * (0.8 + 0.5 * R());
@@ -158,10 +173,11 @@
       },
     };
     // two seeds per kind so a row of trees is not a row of clones
-    const VARS = { oak: [101, 202], poplar: [303], spruce: [404, 505], bush: [606] };
-    const GEO = {}; Object.keys(KINDS).forEach((k) => { GEO[k] = VARS[k].map((sd) => ({ hi: KINDS[k](true, sd), lo: KINDS[k](false, sd + 7) })); });
+    const VARS = { oak: [101, 202], poplar: [303], spruce: [404, 505], bush: [606], palm: [707, 808] };
+    const GEO = {}; if (!ENV.palms) delete KINDS.palm; Object.keys(KINDS).forEach((k) => { GEO[k] = VARS[k].map((sd) => ({ hi: KINDS[k](true, sd), lo: KINDS[k](false, sd + 7) })); });
     const HSL = { oak: [[0.2, 0.31], [0.3, 0.46], [0.42, 0.68]], poplar: [[0.2, 0.28], [0.28, 0.46], [0.5, 0.74]], spruce: [[0.3, 0.38], [0.28, 0.44], [0.5, 0.74]], bush: [[0.2, 0.32], [0.28, 0.46], [0.42, 0.7]] };   // tint ranges (instance colour multiplies the baked greens)
 
+    HSL.palm = [[0.2, 0.27], [0.24, 0.38], [0.55, 0.78]]; Object.assign(HSL, ENV.treeHSL || {});   // a place can re-tint its trees (dry scrub, dark pines)
     // ---------------------------------------------------------------- planting: trees go into chunks; each chunk keeps hi + lo meshes per kind variant sharing one instance buffer
     const CH = 160, chunks = new Map(); let total = 0; const tmpM = new T.Matrix4(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(), tmpP = new T.Vector3(), tmpS = new T.Vector3(), tmpC = new T.Color(), frustum = new T.Frustum(), pv = new T.Matrix4(), sph = new T.Sphere();
     function plant(list, parent, world) { // list of { kind, x, y, z, s, r }; world: only drawn while that world is active (the open field)
@@ -174,7 +190,7 @@
         b.items.forEach((o, i) => {
           const s = o.s || 1, tilt = (Math.random() - 0.5) * 0.05; tmpE.set(tilt, o.r || 0, tilt * 0.7); tmpQ.setFromEuler(tmpE); tmpP.set(o.x, o.y - 0.1, o.z); tmpS.set(s * (0.9 + Math.random() * 0.25), s * (0.92 + Math.random() * 0.2), s * (0.9 + Math.random() * 0.25)); tmpM.compose(tmpP, tmpQ, tmpS);
           hiL.setMatrixAt(i, tmpM); hiW.setMatrixAt(i, tmpM); const h = HSL[b.kind]; tmpC.setHSL(h[0][0] + Math.random() * (h[0][1] - h[0][0]), h[1][0] + Math.random() * (h[1][1] - h[1][0]), h[2][0] + Math.random() * (h[2][1] - h[2][0]));
-          if (b.kind !== 'spruce' && Math.random() < 0.07) tmpC.setHSL(0.1 + Math.random() * 0.05, 0.55, 0.62);   // the odd yellowing tree
+          if (b.kind !== 'spruce' && b.kind !== 'palm' && Math.random() < 0.07) tmpC.setHSL(0.1 + Math.random() * 0.05, 0.55, 0.62);   // the odd yellowing tree
           hiL.setColorAt(i, tmpC); sx += o.x; sz += o.z;
         });
         loL.instanceMatrix = hiL.instanceMatrix; loW.instanceMatrix = hiW.instanceMatrix; loL.instanceColor = hiL.instanceColor;   // share the buffers

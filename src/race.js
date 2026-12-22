@@ -9,7 +9,7 @@
 // offset), so they can never tunnel through a wall or fall off the bridge.
 window.FRRace = function (G) {
   'use strict';
-  const { T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera, ERS, CMP, PIT, pitLane } = G;
+  const { T, scene, TR, NS, TLEN, HALF, BARL, BARR, bankOff, clamp, lerp, damp, angDiff, rnd, W, S, AUD, toast, camera, ERS, CMP, PIT, pitLane, setFlagLights } = G;
   const PI = Math.PI, ST = TLEN / NS, $ = (id) => document.getElementById(id);
   const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
@@ -29,7 +29,7 @@ window.FRRace = function (G) {
     { name: 'ELITE', cap: 0.88, ratio: 1.0, vtop: 1.0, brk: 40, acc: 1.0, react: [0.15, 0.28], ahead: 0, hunt: 0.012, mist: 0.03, defend: 0.85, grid: 0.8, spread: 0.015 },
     { name: 'LEGEND', cap: 0.92, ratio: 0.97, vtop: 1.01, brk: 42, acc: 1.02, react: [0.11, 0.2], ahead: 0, hunt: 0.016, mist: 0, defend: 1, grid: 1, spread: 0.01 },
   ];
-  const OPT = { mode: ['race', 'practice'], ai: [3, 5, 7, 9], laps: [3, 5, 8, 12], diff: [0, 1, 2, 3, 4], tyre: ['S', 'M', 'H'] };
+  const OPT = { mode: ['race', 'quali', 'practice'], ai: [3, 5, 7, 9], laps: [3, 5, 8, 12], diff: [0, 1, 2, 3, 4], tyre: ['S', 'M', 'H'] };
   const LITE = window.FR_LITE | 0;   // phone / tablet profile: rivals are built when a race needs them, and the default field is smaller
   const SET = Object.assign({ mode: 'race', ai: LITE ? 5 : 7, laps: 5, diff: 2 }, store.get('fr.race', {}));
   if (!SET.lv) { if (SET.diff === 2) SET.diff = 3; SET.lv = 2; store.set('fr.race', SET); }   // 3 levels became 5: the old HARD (too easy) moves up to ELITE
@@ -47,6 +47,7 @@ window.FRRace = function (G) {
     { code: 'NOV', driver: 'A. NOVAK', team: 'COBALT', skill: 0.948, pal: { body: '#13a6d8', swoosh: '#0a2b4a', accent: '#ffffff', trim: '#ffffff', num: '42' }, visor: 0x2ad0ff },
     { code: 'BRE', driver: 'T. BRENNAN', team: 'AURUM', skill: 0.94, pal: { body: '#f2c230', swoosh: '#2a2a2a', accent: '#e8401a', trim: '#2a2a2a', num: '19' }, visor: 0xe8401a },
   ];
+  ROSTER.forEach((r) => { r.trait = window.FRTraits[r.code]; });   // temperament (src/driver.js)
   const PLAYER_ROW = { code: 'YOU', driver: 'YOU', team: '', colour: '#ffffff' };
 
   // ------------------------------------------------------------------ racing line: minimum curvature inside the road
@@ -72,10 +73,12 @@ window.FRRace = function (G) {
   { const tmp = new Float32Array(NS); for (let i = 0; i < NS; i++) { let s = 0; for (let j = -2; j <= 2; j++) s += LK[(i + j + NS) % NS]; tmp[i] = s / 5; } LK.set(tmp); }
   // the player's car turns at most this fast (rad/s) at speed v: the arcade model's steering lock over (1 + v/17), capped at 1.35
   const yawMax = (v) => Math.min(1.35, v * Math.tan(0.42 / (1 + v / 17)) / 3.4);
-  function profile(ai) {
+  // curvature felt away from the racing line: mostly the bend itself, which is always tighter than the line through it
+  const OK = new Float32Array(NS); for (let i = 0; i < NS; i++) { let s = 0; for (let j = -3; j <= 3; j++) s += Math.abs(TR[(i + j + NS) % NS].k); OK[i] = Math.max(LK[i], 0.45 * LK[i] + 0.55 * s / 7); }
+  function profile(ai, K = LK) {
     const P = new Float32Array(NS);
     for (let i = 0; i < NS; i++) {
-      const k = LK[i], cap = ai.cap * (1 + 1.6 * (TR[i].bf || 0)); let lo = 5, hi = ai.vmax;
+      const k = K[i], cap = ai.cap * (1 + 1.6 * (TR[i].bf || 0)); let lo = 5, hi = ai.vmax;
       if (k * hi <= cap * yawMax(hi)) { P[i] = hi; continue; }
       for (let n = 0; n < 22; n++) { const m = (lo + hi) / 2; if (k * m <= cap * yawMax(m)) lo = m; else hi = m; }
       P[i] = lo;
@@ -100,7 +103,7 @@ window.FRRace = function (G) {
     }
     const blob = new T.Mesh(blobGeo, blobMat); blob.position.set(0.05, 0.02, 0); blob.renderOrder = 1; car.root.add(blob);
     car.root.visible = false; scene.add(car.root);
-    const ai = { k, R, car, led: car.mats.led.color.clone(), ledp: car.mats.ledp.color.clone(), on: false, u: 0, d: 0, dv: 0, v: 0, x: 0, z: 0, y: 0, h: 0, yawR: 0, a: 0, lap: 0, finishT: 0, lapStart: 0, best: 0, last: 0, cpG: -1, cpT: 0, react: 0, draft: 0, P: null, cap: 1, vmax: 62, brk: 30, acc: 19, phase: rnd(0, 6.28), grass: 0, ghost: 0, rpm: 6000, brakeHeat: 0, colour: R.pal.body };
+    const ai = { k, R, car, led: car.mats.led.color.clone(), ledp: car.mats.ledp.color.clone(), on: false, u: 0, d: 0, dv: 0, v: 0, x: 0, z: 0, y: 0, h: 0, yawR: 0, a: 0, lap: 0, finishT: 0, lapStart: 0, best: 0, last: 0, cpG: -1, cpT: 0, react: 0, draft: 0, P: null, cap: 1, vmax: 62, brk: 30, acc: 19, phase: rnd(0, 6.28), grass: 0, ghost: 0, rpm: 6000, brakeHeat: 0, drs: 0, colour: R.pal.body };
     ais.push(ai); return ai;
   }
   // The player's car, measured (stock set-up, full throttle, flat road): net acceleration (engine minus drag, gear-shift cuts averaged
@@ -124,30 +127,57 @@ window.FRRace = function (G) {
     for (let pass = 0; pass < 2; pass++) { t = 0; for (let i = 0; i < NS; i++) { const j = (i + 1) % NS, ds = seg ? seg[i] : ST, sl = Math.atan2(TR[j].h - TR[i].h, ds), a = accel(v, vtop, acc) - 12.5 * Math.sin(sl), vn = Math.min(Pv[j], Math.sqrt(Math.max(1, v * v + 2 * a * ds))); t += (2 * ds) / (v + vn); v = vn; } }
     return t;
   }
+  const WET = { grip: 0.88, brk: 0.84 };
   let REF = 0;   // reference lap on this circuit: measured in the player's car (CIR.ref), else estimated
   function tune(ai) {
-    const D = DIFF[SET.diff], sk = ai.R.skill, brk = D.brk;
+    const D = DIFF[SET.diff], sk = ai.R.skill, tr = ai.R.trait, brk = D.brk * (1 + 0.16 * (tr.late - 0.5));   // late brakers brake harder; the solver below keeps the lap time
     if (!REF) REF = (G.circuitRef && G.circuitRef()) || lapTime(profile({ cap: 0.85, vmax: TOP, brk: 40 }), 1, 1) * 1.02;
-    const target = REF * D.ratio * (1 + ((1 - sk) / 0.06) * D.spread), WMAX = 110;
+    const target = 1.008 * REF * D.ratio * (1 + ((1 - sk) / 0.06) * D.spread), WMAX = 110;
     const run = (cap, vt, w) => { const Pv = caution(profile({ cap, vmax: TOP * vt, brk }), w, brk); return { Pv, t: lapTime(Pv, vt, D.acc, SL) }; };
-    let cap = D.cap, vt = D.vtop, w = 0;
+    let cap = D.cap * (1 - 0.05 * (tr.late - 0.5)), vt = D.vtop, w = 0;   // ...and carry a little less through the corner
     if (run(cap, vt, 0).t > target) {   // too slow even flat out through the corners: corner harder (Legend on fast circuits)
       let lo = cap, hi = 1.12; for (let n = 0; n < 12; n++) { const m = (lo + hi) / 2; if (run(m, vt, 0).t > target) lo = m; else hi = m; } cap = hi;
     } else if (run(cap, vt, WMAX).t < target) {   // even very cautious is too quick: lower the top speed as well
       w = WMAX; let lo = 0.5, hi = vt; for (let n = 0; n < 16; n++) { const m = (lo + hi) / 2; if (run(cap, m, w).t > target) lo = m; else hi = m; } vt = (lo + hi) / 2;
     } else { let lo = 0, hi = WMAX; for (let n = 0; n < 12; n++) { const m = (lo + hi) / 2; if (run(cap, vt, m).t > target) hi = m; else lo = m; } w = Math.round((lo + hi) / 2); }
     const res = run(cap, vt, w);
-    ai.P = res.Pv; ai.vtop = vt; ai.vmax = TOP * vt; ai.acc = D.acc; ai.brk = brk; ai.cap = cap; ai.caution = w; ai.est = res.t; ai.target = target;
+    ai.P = res.Pv;
+    ai.PO = caution(profile({ cap, vmax: TOP * vt, brk }, OK), w, brk);   // off the racing line
+    const wc = cap * WET.grip, wb = brk * WET.brk;                        // rain: the same losses the player's car has
+    ai.PW = caution(profile({ cap: wc, vmax: TOP * vt, brk: wb }), w, wb); ai.PWO = caution(profile({ cap: wc, vmax: TOP * vt, brk: wb }, OK), w, wb);
+    ai.vtop = vt; ai.vmax = TOP * vt; ai.acc = D.acc; ai.brk = brk; ai.cap = cap; ai.caution = w; ai.est = res.t; ai.target = target;
   }
 
-
-
-
-
-
-
-  // ------------------------------------------------------------------ race state
-  const R = { state: 'off', t: 0, lights: 0, lightT: 0, outAt: 0, laps: SET.laps, field: 0, hold: false, draft: 0, ghostT: 0, results: null, doneT: 0, contacts: 0, contactsP: 0, secB: [0, 0, 0], fl: null, flMsgT: -99, showInt: false, resT: 0, blue: 0, blueMsgT: -99 };
+  // ------------------------------------------------------------------ race state + championship standings + VSC + Qualifying
+  const R = { state: 'off', t: 0, lights: 0, lightT: 0, outAt: 0, laps: SET.laps, field: 0, hold: false, draft: 0, ghostT: 0, results: null, doneT: 0, contacts: 0, contactsP: 0, secB: [0, 0, 0], fl: null, flMsgT: -99, showInt: false, resT: 0, blue: 0, blueMsgT: -99, vsc: 0, vscUsed: false, vscEndWarn: false, greenT: 0, yellowT: 0, qualiSlot: null, qualiPhase: 0, qualiGrid: null, radioTyre: false, radioFinal: false, champAwarded: false };
+  const CHAMP_KEY = 'fr.champ';
+  function loadChamp() {
+    const def = { races: 0, pts: { YOU: 0 }, wins: { YOU: 0 } };
+    ROSTER.forEach((r) => { def.pts[r.code] = 0; def.wins[r.code] = 0; });
+    const saved = store.get(CHAMP_KEY, null);
+    if (!saved || !saved.pts) return def;
+    Object.assign(def.pts, saved.pts); Object.assign(def.wins, saved.wins || {}); def.races = saved.races || 0;
+    return def;
+  }
+  let CHAMP = loadChamp();
+  function saveChamp() { store.set(CHAMP_KEY, CHAMP); }
+  function awardChamp(L) {
+    if (R.champAwarded) return;
+    R.champAwarded = true; CHAMP.races++;
+    L.forEach((c, i) => {
+      if (c.dnf || !c.fin) return;
+      const code = c.pl ? 'YOU' : c.ai.R.code, p = PTS[i] || 0;
+      CHAMP.pts[code] = (CHAMP.pts[code] || 0) + p;
+      if (i === 0) CHAMP.wins[code] = (CHAMP.wins[code] || 0) + 1;
+    });
+    saveChamp();
+  }
+  function champRows() {
+    const list = [{ code: 'YOU', driver: 'YOU', team: 'PLAYER', colour: '#E10600', pts: CHAMP.pts.YOU || 0, wins: CHAMP.wins.YOU || 0, pl: true }];
+    ROSTER.forEach((r) => list.push({ code: r.code, driver: r.driver, team: r.team, style: r.trait.style, colour: r.pal.body, pts: CHAMP.pts[r.code] || 0, wins: CHAMP.wins[r.code] || 0 }));
+    list.sort((a, b) => (b.pts - a.pts) || (b.wins - a.wins));
+    return list;
+  }
   // F1 rules used here: points 25-18-15-12-10-8-6-4-2-1 (no fastest-lap point since 2025); a dry race needs two different compounds (5+ laps here);
   // Overtake Mode (2026, replaces DRS): within 1 s of the car ahead at the line = stronger, cheaper battery deployment for the next lap;
   // track limits (forgiving: a phone driver runs wide now and then): fully off the road for TL.hold s deletes the lap, the first TL.warns offences are warnings only, the next one brings the
@@ -175,16 +205,38 @@ window.FRRace = function (G) {
   }
   function setupGrid() {
     configure(); AUD.traffic([]); S.asstTot = false; R.laps = SET.laps; firstT = new Map(); R.results = null; hideResults();
-    if (SET.mode !== 'race') { R.state = 'off'; R.hold = false; G.setCones(true); showHud(false); return; }
+    R.vsc = 0; R.vscUsed = false; R.vscEndWarn = false; R.greenT = 0; R.yellowT = 0; R.introT = -99; R.dirty = 0; R.contacts = R.contactsP = 0; R.radioTyre = false; R.radioFinal = false; R.champAwarded = false;
+    if (setFlagLights) setFlagLights('off');
+    if (SET.mode === 'practice') { R.state = 'off'; R.hold = false; G.setCones(true); showHud(false); return; }
+    if (SET.mode === 'quali') {
+      // One-Shot Flying Lap Qualifying: solo on track, rolling start 110m before the start/finish line!
+      ais.forEach((ai) => { ai.on = false; ai.car.root.visible = false; });
+      G.setCones(false);
+      const uStart = (NS - 55 + NS) % NS;
+      G.placePlayer(uStart, 0);
+      const t0 = TR[uStart]; S.vx = t0.tx * 42; S.vz = t0.tz * 42; S.vf = 42; S.speed = 42; S.gear = 5; S.rpm = 11500;
+      Object.assign(P, { lap: 0, prev: uStart, cpG: -1, finishT: 0, finLaps: 0, dnf: false, best: 0, last: 0, lapStart: 0, tl: 0, pen: 0, offNow: false, offT: 0, onT: 0, lapDel: false, sec: secOf(uStart), secT0: 0, secOK: false, secs: [0, 0, 0], secB: [0, 0, 0], lineT: 0, lineLap: -1, ot: false });
+      Object.assign(S, { cmp: 'S', used: 'S', nextCmp: 'S', bat: 1, deploy: 0, otm: true, tyres: 1, tyreTemp: 94 });
+      if (G.syncCompound) G.syncCompound();
+      R.secB = [0, 0, 0]; R.fl = null; R.blue = 0; rcEl.innerHTML = ''; secEls.forEach((e, i) => { e.className = 'old'; e.textContent = 'S' + (i + 1); });
+      R.state = 'quali'; R.qualiPhase = 0; R.qualiGrid = null; R.t = 0; R.lights = 0; R.hold = false; R.draft = 0; R.doneT = 0;
+      showHud(true); drawLights(); updateTower(true);
+      toast('QUALIFYING  ·  FLYING LAP'); radio('Soft tyres fitted, full battery. Push from the line!');
+      return;
+    }
     G.setCones(false);
-    const n = R.field, pslot = clamp(Math.round(n * DIFF[SET.diff].grid), 0, n);   // further back the higher the level (last on Legend)
+    const n = R.field, pslot = R.qualiSlot != null ? clamp(R.qualiSlot, 0, n) : clamp(Math.round(n * DIFF[SET.diff].grid), 0, n);   // earned qualifying slot, else difficulty grid
+    R.qualiSlot = null;
     let j = 0; const order = ais.filter((a) => a.on);
+    // the grid: the order you qualified in, or (no session) each driver's one-lap form on the day, so quick cars sometimes start behind slow ones
+    if (R.qualiGrid) { const at = (a) => { const k = R.qualiGrid.findIndex((q) => q.code === a.R.code); return k < 0 ? 99 : k; }; order.sort((a, b) => at(a) - at(b)); R.qualiGrid = null; }
+    else { order.forEach((a) => { a.gridF = a.R.skill + rnd(-0.03, 0.03) * (1.3 - 0.5 * a.R.trait.cons); }); order.sort((a, b) => b.gridF - a.gridF); }
     for (let s = 0; s <= n; s++) {
       const g = gridPos(s);
       if (s === pslot) { G.placePlayer(g.u, g.d); continue; }
       const ai = order[j++]; placeAI(ai, g.u, g.d);
     }
-    order.forEach((ai) => { ai.lap = 0; ai.finishT = 0; ai.best = 0; ai.last = 0; ai.lapStart = 0; ai.finLaps = 0; ai.cpG = -1; ai.react = rnd(DIFF[SET.diff].react[0], DIFF[SET.diff].react[1]); ai.err = 0; ai.defT = 0; ai.grass = 0; ai.ghost = 0; ai.brakeHeat = 0;
+    order.forEach((ai) => { ai.lap = 0; ai.finishT = 0; ai.best = 0; ai.last = 0; ai.lapStart = 0; ai.finLaps = 0; ai.cpG = -1; ai.react = lerp(DIFF[SET.diff].react[1], DIFF[SET.diff].react[0], clamp(ai.R.trait.start + rnd(-0.35, 0.35))); DRV.reset(ai); ai.met = false; ai.near = 0; ai.grass = 0; ai.ghost = 0; ai.brakeHeat = 0; ai.drs = 0;
       strategy(ai); if (ai.car.setCompound) ai.car.setCompound(ai.cmp); Object.assign(ai, { tDist: 0, ps: 0, pitted: false, stopT: 0, box: BOXES[ai.k % BOXES.length], bat: 1, dep: 0, ot: false, blue: 0, sec: secOf(ai.u), secT0: 0, secOK: false, secs: [0, 0, 0], secB: [0, 0, 0], lineT: 0, lineLap: -1 }); });
     Object.assign(P, { lap: 0, prev: S.hint, cpG: -1, finishT: 0, finLaps: 0, dnf: false, best: 0, last: 0, lapStart: 0, tl: 0, pen: 0, offNow: false, offT: 0, onT: 0, lapDel: false, sec: secOf(S.hint), secT0: 0, secOK: false, secs: [0, 0, 0], secB: [0, 0, 0], lineT: 0, lineLap: -1, ot: false });
     Object.assign(S, { cmp: SET.tyre, used: SET.tyre, nextCmp: SET.tyre === 'M' ? 'H' : 'M', bat: 1, deploy: 0, otm: false, tyres: 1, tyreTemp: 74 });
@@ -202,7 +254,7 @@ window.FRRace = function (G) {
     const rest = L - ai.pitLap; ai.nextCmp = ai.cmp === 'H' ? (rest <= 4 ? 'S' : 'M') : ai.cmp === 'S' ? (rest > 6 ? 'H' : 'M') : (rest <= 4 ? 'S' : 'H');
     ai.used = ai.cmp;
   }
-  function tyrePace(ai) { const c = ACMP[ai.cmp] || ACMP.M, age = ai.tDist / TLEN; return c.pace * (1 - c.fade * age - (age > c.life ? 0.015 * (age - c.life) : 0)); }
+  function tyrePace(ai) { const c = ACMP[ai.cmp] || ACMP.M, age = ai.tDist / TLEN; return c.pace * (1 - c.fade * (1.45 - 0.9 * ai.R.trait.tyre) * age - (age > c.life ? 0.015 * (age - c.life) : 0)); }
   function stop() { R.state = 'off'; R.hold = false; ais.forEach((ai) => { ai.on = false; ai.car.root.visible = false; }); G.setCones(true); showHud(false); hideResults(); AUD.traffic([]); }
 
   // ------------------------------------------------------------------ per-frame: pose from (u, d)
@@ -233,107 +285,14 @@ window.FRRace = function (G) {
     const heatIn = b && ai.v > 14 ? clamp((-ai.a - 6) / 28) * clamp(ai.v / 35) : 0;
     ai.brakeHeat = clamp(ai.brakeHeat + (heatIn * 1.9 - (0.35 + ai.v * 0.012) * ai.brakeHeat) * dt, 0, 1);
     if (c.setBrakeHeat) c.setBrakeHeat(ai.brakeHeat);
+    ai.drs = damp(ai.drs || 0, ai.dep ? 1 : 0, 14, dt);
+    if (c.setDrs) c.setDrs(ai.drs);
   }
 
   // ------------------------------------------------------------------ AI driving
-  const others = [];
-  function playerBody() { return { me: null, u: P.i + 0, d: P.d, v: Math.max(0, S.vf), player: true }; }
-  function drive(ai, dt, pRaw) {
-    const D = DIFF[SET.diff], i0 = Math.floor(ai.u) % NS, i1 = (i0 + 1) % NS, f = ai.u - Math.floor(ai.u);
-    // pace: the profile, a slow +-0.5% swing (no two laps identical), tyre fade, a mild catch-up towards the player
-    // pace: the profile, a slow +-0.5% swing (no two laps identical), tyre fade, and the level's behaviour around the player:
-    // lower levels ease off when they lead you, every level pushes a little when you're ahead of it
-    const ahead = (rawOf(ai.lap, ai.u) - pRaw) * ST, band = ahead > 0 ? -D.ahead * clamp(ahead / 260, 0, 1) : D.hunt * clamp(-ahead / 200, 0, 1);
-    const pace = (1 + 0.005 * Math.sin(R.t * 0.21 + ai.phase)) * tyrePace(ai) * (1 + band);
-    let vT = lerp(ai.P[i0], ai.P[i1], f) * pace;
-    const look = (ai.u + clamp(ai.v * 0.3 / ST, 2, 12)) % NS, lu = Math.floor(look) % NS;
-    let dT = lerp(LD[lu], LD[(lu + 1) % NS], look - Math.floor(look));
-    // mistakes (lower levels): out-brakes itself into a corner, runs wide, loses a second or so
-    if (ai.err > 0) { ai.err -= dt; vT *= 0.84; dT = clamp(dT + ai.errSide * 2.6, -LIM - 0.5, LIM + 0.5); }
-    else if (D.mist && LK[lu] > 0.02 && LK[i0] < 0.012 && Math.random() < D.mist * dt / 6) { ai.err = rnd(1.1, 1.8); ai.errSide = TR[lu].k > 0 ? -1 : 1; }
-    // defending (upper levels): you're closing in from behind on a straight: one move to cover your line, held until the braking zone
-    if (D.defend && R.state === 'run') {
-      const dsP = wrapDs(ai.u, P.i), closing = S.vf - ai.v;
-      if (ai.defT > 0) { ai.defT -= dt; if (LK[lu] > 0.012 || dsP > -4 || dsP < -40) ai.defT = 0; else dT = lerp(dT, ai.defD, D.defend); }
-      else if (dsP < -8 && dsP > -30 && closing > -0.5 && LK[lu] < 0.006 && Math.abs(P.d - ai.d) > 1.2 && Math.random() < dt * 2) { ai.defD = clamp(P.d, -LIM, LIM); ai.defT = 2.5; }
-    }
-    // traffic. Ahead in my lane: never faster than I can still brake down to its speed before I reach it, and pass if I'm quicker.
-    // Alongside: hold a car's width and a bit; with no room on my side and the other car ahead, I'm the one who backs out.
-    let draft = 0, side = 0, sideN = 0;
-    for (const o of others) {
-      if (o === ai) continue; const ds = wrapDs(ai.u, o.u), dd = o.d - ai.d, add = Math.abs(dd);
-      if (ai.ps >= 2) { if (ds > 0 && ds < 30 && add < 2.0) vT = Math.min(vT, Math.sqrt(o.v * o.v + 2 * 20 * Math.max(0, ds - 6))); continue; }   // pit lane: just don't run into the car in front
-      if (ds > -6.5 && ds < 6.5 && add < 3.0) {
-        const away = dd > 0 ? -1 : 1, want = o.d + away * 3.0;
-        if (Math.abs(want) <= LIM + 0.5) { side += want; sideN++; }
-        else if (ds > -1) vT = Math.min(vT, Math.max(0, o.v - 2.5));   // squeezed: drop in behind
-        continue;
-      }
-      if (ds > 0 && ds < 45 && add < 2.5) {
-        const gap = ds - 5.6, vF = gap > 0 ? Math.sqrt(o.v * o.v + 2 * ai.brk * 0.9 * gap) : o.v - 1.5 * -gap;   // a car length and a bit: trains don't compound their caution
-        vT = Math.min(vT, vF);
-        if (add < 1.6 && o.v > 25 && ds < 34) draft = Math.max(draft, 1 - ds / 34);
-        const closing = ai.v - o.v;
-        if (closing > -1 && ds < 14 + closing * 1.6) {
-          const l = o.d - 3.0, r = o.d + 3.0, okL = l >= -LIM - 0.3, okR = r <= LIM + 0.3;
-          if (okL || okR) dT = okL && okR ? (Math.abs(l - dT) < Math.abs(r - dT) ? l : r) : okL ? l : r;
-        }
-      }
-    }
-    if (sideN) dT = side / sideN;
-    ai.draft = damp(ai.draft, draft, 3, dt);
-    // blue flag: a car a lap up is right behind me: lift a touch and give it the other side of the road
-    ai.blue = 0;
-    if (R.state === 'run' && !ai.ps) {
-      const me = rawOf(ai.lap, ai.u);
-      for (const o of others) { if (o === ai) continue; const oRaw = o.pl ? pRaw : rawOf(o.lap, o.u), ds = wrapDs(ai.u, o.u); if (oRaw - me > NS * 0.5 && ds < -2 && ds > -70) { ai.blue = 1; dT = clamp(o.d + (o.d > ai.d ? -3.4 : 3.4), -LIM, LIM); if (LK[lu] < 0.008) vT *= 0.94; break; } }
-    }
-    const lim = Math.min(LIM + 0.6, (ai.d > 0 ? BARR[i0] : BARL[i0]) - 1.4); dT = clamp(dT, -lim, lim);
-    // pit stop: in on the right before the line, the lane at 80 km/h, the team's box, out again
-    if (!ai.ps && ai.pitLap && !ai.pitted && ai.lap === ai.pitLap && !R.leaderT && R.state === 'run' && ai.u > NS - 45) ai.ps = 1;
-    if (ai.ps) {
-      const ln = pitLane(clamp(ai.u, 0, PIT.X1 + 1)), lin = ln[0], lout = ln[1], fast = lin + 1.15;   // the fast lane along the pit wall: clear of a car in the boxes
-      if (ai.ps === 1) {
-        if (ai.u < NS / 2) ai.ps = 2;
-        else { dT = HALF - 1.2; vT = Math.min(vT, Math.sqrt(LIMV * LIMV + 2 * 26 * Math.max(0, (NS - ai.u) * ST))); }
-      }
-      if (ai.ps === 2) {
-        const toBox = (ai.box - ai.u) * ST; dT = toBox < 9 ? lout - 1.25 : fast;
-        vT = Math.min(vT, LIMV, Math.sqrt(2 * 14 * Math.max(0, toBox)) + 0.4);
-        if (toBox < 1.6 && ai.v < 4) { ai.ps = 3; ai.v = 0; ai.stopT = rnd(2.0, 2.7); ai.stopDur = ai.stopT; }
-      } else if (ai.ps === 3) {
-        dT = ai.d; vT = 0; ai.v = 0; ai.stopT -= dt;
-        if (ai.stopT <= 0) { ai.ps = 4; ai.pitted = true; ai.cmp = ai.nextCmp; if (!ai.used.includes(ai.cmp)) ai.used += ai.cmp; ai.tDist = 0; if (ai.car.setCompound) ai.car.setCompound(ai.cmp); rc('PIT STOP  ·  ' + ai.R.code + '  ·  ' + ai.stopDur.toFixed(1) + ' S  ·  ' + CMP[ai.cmp].name + 'S', ''); }
-      } else if (ai.ps === 4) {
-        dT = ai.u < ai.box + 7 ? lerp(lout - 1.25, fast, clamp((ai.u - ai.box) / 7)) : ai.u < PIT.X0 ? fast : (lin + lout) / 2;
-        if (ai.u < PIT.X1 - 6) vT = Math.min(vT, LIMV);
-        if (ai.u > PIT.X1 + 1 && ai.u < NS / 2) ai.ps = 0;
-      }
-    }
-    // off the road: slow down and steer back
-    ai.grass = !ai.ps && Math.abs(ai.d) > HALF + 0.6 ? 1 : 0; if (ai.grass) { vT = Math.min(vT, 22); dT = clamp(LD[i0], -3, 3); }
-    // longitudinal
-    const slope = Math.atan2(TR[i1].h - TR[i0].h, ST);
-    let a;
-    // battery: boost on the straights while charge lasts above a reserve; all of it when attacking, defending or in Overtake Mode
-    const fight = draft > 0.05 || (R.state === 'run' && wrapDs(ai.u, P.i) < 0 && wrapDs(ai.u, P.i) > -25);
-    ai.dep = !ai.ps && ai.v < vT && ai.v > 20 && LK[lu] < 0.004 && ai.bat > (fight || ai.ot ? 0.01 : 0.35) ? 1 : 0;
-    if (ai.v < vT) a = accel(ai.v, ai.vtop * (1 + 0.035 * ai.draft + (ai.dep ? ERS.vtop : 0)), ai.acc) - 12.5 * Math.sin(slope) + 1.6 * ai.draft + (ai.dep ? (ai.ot ? ERS.accOT : ERS.acc) : 0);
-    else a = -Math.min(ai.brk + 10, (ai.v - vT) * 7 + 3);
-    if (ai.dep) ai.bat = Math.max(0, ai.bat - dt * (ai.ot ? ERS.drainOT : ERS.drain));
-    else if (a < -6 && ai.v > 8) ai.bat = Math.min(1, ai.bat + dt * ERS.harvestBrk);
-    else if (ai.v >= vT && ai.v > 18) ai.bat = Math.min(1, ai.bat + dt * ERS.harvestLift);
-    if (ai.grass) a -= 6 + ai.v * 0.2;
-    ai.a = damp(ai.a, a, 12, dt); ai.v = Math.max(0, ai.v + a * dt);
-    // lateral: a damped approach to the target offset, never faster sideways than the speed allows
-    if (ai.ps >= 2) { ai.dv = 0; ai.d = damp(ai.d, dT, 5, dt); }   // in the pit lane: follow the lane
-    else {
-      const maxLat = Math.min(5.5, 0.5 + 0.13 * ai.v), want = clamp((dT - ai.d) * 1.7, -maxLat, maxLat);
-      ai.dv = damp(ai.dv, want, 4.5, dt); ai.d += ai.dv * dt;
-      const wall = (ai.d > 0 ? BARR[i0] : BARL[i0]) - 1.15; if (Math.abs(ai.d) > wall) { ai.d = Math.sign(ai.d) * wall; ai.dv = 0; ai.v *= Math.exp(-1.5 * dt); }
-    }
-    advance(ai, dt);
-  }
+  const others = [];   // everyone on the road this step; the driving itself is in src/driver.js
+  const isWet = () => !!(G.wet && G.wet());
+  function playerBody() { return { me: null, u: P.i + 0, d: P.d, dv: S.vx * TR[P.i].rx + S.vz * TR[P.i].rz, v: Math.max(0, S.vf), player: true }; }
   function advance(ai, dt) {
     const i0 = Math.floor(ai.u) % NS, k = TR[i0].k;
     const du = (ai.v * dt) / Math.max(ST * 0.5, ST * (1 - k * ai.d));
@@ -344,7 +303,7 @@ window.FRRace = function (G) {
     const sc = secOf(ai.u); if (sc !== ai.sec) sectorCross(ai, sc);
   }
   function lapDone(ai) {
-    ai.lap++;
+    ai.lap++; DRV.newForm(ai);
     if (ai.lap >= 2) { const lt = R.t - ai.lapStart; ai.last = lt; if (!ai.best || lt < ai.best) ai.best = lt; fastest(ai, lt); }
     ai.lapStart = R.t; lineCross(ai);
     if (!ai.finishT && R.state !== 'grid' && (ai.lap > R.laps || R.leaderT)) finish(ai);
@@ -389,6 +348,8 @@ window.FRRace = function (G) {
     const g = c.lap * NC + Math.floor((c.u / NS) * NC);
     if (g > c.cpG) { c.cpG = g; c.cpT = R.t; if (!firstT.has(g)) firstT.set(g, R.t); }
   }
+
+  const DRV = window.FRDriver({ NS, ST, TR, LD, LK, HALF, LIM, BARL, BARR, clamp, lerp, damp, rnd, R, P, S, PIT, ERS, CMP, DIFF, SET, LIMV, pitLane, others, rawOf, wrapDs, tyrePace, accel, advance, rc: (t, k) => rc(t, k), isWet, puff: G.puff });
 
   // ------------------------------------------------------------------ contact (two circles per car, soft inelastic impulse; height-checked for flyovers + pit-lane ghosting)
   const CR = 1.02, CO = 1.38;
@@ -441,8 +402,36 @@ window.FRRace = function (G) {
     // tow: a car 4..34 m ahead in the same lane, at speed
     let dr = 0; if (S.vf > 25) for (const ai of ais) { if (!ai.on) continue; const ds = wrapDs(q.i, ai.u), dd = Math.abs(ai.d - q.d); if (ds > 4 && ds < 34 && dd < 1.7) dr = Math.max(dr, 1 - ds / 34); }
     R.draft = damp(R.draft, dr, 3, dt);
+    // dirty air: close behind another car the wings lose bite (game.js takes it off the cornering grip)
+    let da = 0; if (S.vf > 20) for (const ai of ais) { if (!ai.on || ai.ps >= 2) continue; const ds = wrapDs(q.i, ai.u); if (ds > 3 && ds < 26 && Math.abs(ai.d - q.d) < 3.5) da = Math.max(da, 1 - ds / 26); }
+    R.dirty = damp(R.dirty || 0, da, 4, dt);
   }
   function playerLap() {
+    if (R.state === 'quali') {
+      if (R.qualiPhase === 0) {
+        R.qualiPhase = 1; P.lap = 1; P.lapStart = R.t; P.lapDel = false; P.secOK = true; P.secT0 = R.t; P.sec = 0;
+        toast('TIMED LAP STARTED'); AUD.beep(880, 0.16, 0.22); return;
+      }
+      if (R.qualiPhase === 1) {
+        R.qualiPhase = 2; const lt = R.t - P.lapStart; P.last = lt;
+        if (!P.lapDel) { P.best = lt; if (G.onRaceLap) G.onRaceLap(lt); }
+        // Rank against the AI field's calibrated qualifying times
+        const n = SET.ai, grid = [];
+        for (let k = 0; k < Math.min(n, ROSTER.length); k++) {
+          const ai = ais[k] || buildCar(k); tune(ai);
+          grid.push({ code: ai.R.code, driver: ai.R.driver, team: ai.R.team, colour: ai.R.pal.body, t: ai.est * rnd(0.988, 1.014) });
+        }
+        grid.push({ pl: true, code: 'YOU', driver: 'YOU', team: '', colour: '#E10600', t: P.lapDel ? 9999 : lt, del: P.lapDel });
+        grid.sort((a, b) => a.t - b.t);
+        const pos = grid.findIndex((c) => c.pl);
+        R.qualiSlot = pos; R.qualiGrid = grid; R.state = 'done'; R.doneT = 1.0;
+        toast(P.lapDel ? 'LAP DELETED  ·  START P' + (pos + 1) : pos === 0 ? 'POLE POSITION  ·  ' + fmt(lt) : 'QUALIFIED P' + (pos + 1) + '  ·  ' + fmt(lt));
+        if (pos === 0 && !P.lapDel) { AUD.cheer(1); radio('YES! POLE POSITION! Mega lap!'); }
+        else AUD.beep(P.lapDel ? 440 : 1100, 0.25);
+        return;
+      }
+      return;
+    }
     P.lap++;
     if (P.lap >= 2) { const lt = R.t - P.lapStart; P.last = lt; if (P.lapDel) { if (R.state === 'run') rc('LAP ' + (P.lap - 1) + ' TIME DELETED  ·  TRACK LIMITS', 'y'); } else { if (!P.best || lt < P.best) P.best = lt; fastest(P, lt); if (G.onRaceLap) G.onRaceLap(lt); } }
     P.lapStart = R.t; P.lapDel = false; lineCross(P);
@@ -450,8 +439,11 @@ window.FRRace = function (G) {
       finish(P); R.state = 'done'; R.doneT = 0; const pos = order().findIndex((c) => c.pl) + 1;
       const penTag = P.pen ? '  (+' + P.pen + 'S PEN)' : '';
       toast((pos === 1 && !P.pen ? 'CHEQUERED FLAG  ·  WINNER' : 'CHEQUERED FLAG  ·  P' + pos) + penTag); AUD.cheer(pos <= 3 ? 1 : 0.6); AUD.beep(1320, 0.3);
-    } else if (R.state === 'run' && P.lap === R.laps) { toast('FINAL LAP'); AUD.beep(990, 0.2); }
-    else if (R.state === 'run' && P.lap >= 2) toast('LAP ' + P.lap + ' / ' + R.laps + (P.last && !P.lapDel ? '  ·  ' + fmt(P.last) : ''));
+      if (pos === 1 && !P.pen) radio('P1! What a drive — chequered flag is yours!');
+    } else if (R.state === 'run' && P.lap === R.laps) {
+      toast('FINAL LAP'); AUD.beep(990, 0.2);
+      if (!R.radioFinal) { R.radioFinal = true; radio('Final lap! Push now — use all remaining ERS!'); }
+    } else if (R.state === 'run' && P.lap >= 2) toast('LAP ' + P.lap + ' / ' + R.laps + (P.last && !P.lapDel ? '  ·  ' + fmt(P.last) : ''));
   }
 
   // ------------------------------------------------------------------ order + gaps
@@ -506,6 +498,26 @@ window.FRRace = function (G) {
   #rMap{position:absolute;right:24px;bottom:24px;width:196px;height:196px;opacity:.94;background:rgba(10,12,16,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.09);border-radius:6px}
   #rRadar{position:absolute;left:50%;bottom:178px;transform:translateX(-50%);width:132px;height:132px;opacity:0;transition:opacity .22s;pointer-events:none}
   #rRadar.on{opacity:1}
+  #rRadio{position:absolute;right:24px;top:222px;width:276px;background:linear-gradient(180deg,rgba(14,16,22,.9),rgba(8,10,14,.92));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-left:4px solid var(--hot);border-radius:4px;padding:9px 14px 10px;opacity:0;transform:translateX(14px);transition:opacity .25s,transform .25s;box-shadow:0 12px 28px rgba(0,0,0,.45)}
+  #rRadio.on{opacity:1;transform:none}
+  #rRadio .rh{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:.22em;color:var(--gold);margin-bottom:5px}
+  #rRadio .rw{display:flex;gap:3px;align-items:flex-end;height:12px}
+  #rRadio .rw i{display:block;width:3px;background:var(--hot);border-radius:1px;animation:rwave .55s ease-in-out infinite alternate}
+  #rRadio .rw i:nth-child(2){animation-delay:.12s} #rRadio .rw i:nth-child(3){animation-delay:.24s} #rRadio .rw i:nth-child(4){animation-delay:.08s} #rRadio .rw i:nth-child(5){animation-delay:.2s}
+  @keyframes rwave{0%{height:3px}100%{height:12px}}
+  #rRadio p{margin:0;font-size:14px;letter-spacing:.04em;line-height:1.25;color:var(--cream);font-weight:700}
+  #rLaunch{position:absolute;left:50%;top:31%;transform:translateX(-50%);background:rgba(10,12,16,.84);border:1px solid rgba(255,255,255,.15);border-radius:4px;padding:6px 16px;font-size:15px;letter-spacing:.18em;color:rgba(244,244,242,.75);opacity:0;transition:opacity .2s}
+  #rLaunch.on{opacity:1} #rLaunch.opt{border-color:var(--leaf);color:var(--leaf);box-shadow:0 0 18px rgba(56,217,107,.35)} #rLaunch.hi{border-color:var(--hot);color:#ff6b60}
+  #rChamp{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,7,10,.8);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:45;font-family:var(--font);font-weight:800;color:var(--cream);font-variant-numeric:tabular-nums}
+  #rChamp.show{display:flex}
+  #rChamp .box{min-width:560px;max-width:92vw;max-height:90vh;overflow:auto;background:linear-gradient(180deg,rgba(18,21,28,.96),rgba(10,12,17,.98));border:1px solid rgba(255,255,255,.12);border-top:5px solid var(--gold);border-radius:6px;padding:24px 30px 22px;box-shadow:0 26px 68px rgba(0,0,0,.72)}
+  #rChamp h2{margin:0 0 4px;font-size:40px} #rChamp h2 em{font-style:normal;color:var(--gold)} #rChamp .sub{font-size:13px;letter-spacing:.2em;color:rgba(244,244,242,.55);margin-bottom:14px}
+  #rChamp table{width:100%;border-collapse:collapse;font-size:17px;letter-spacing:.05em} #rChamp td{padding:5px 9px;border-bottom:1px solid rgba(255,255,255,.06)} #rChamp tr.me td{background:rgba(225,6,0,.45)}
+  #rChamp td.c i{display:inline-block;width:4px;height:16px;vertical-align:middle} #rChamp .row{display:flex;gap:10px;margin-top:16px}
+  #rChamp button{padding:8px 16px 7px;font:800 15px var(--font);letter-spacing:.12em;color:var(--cream);background:rgba(244,244,242,.08);border:1px solid rgba(244,244,242,.24);border-radius:4px;cursor:pointer}
+  #rChamp button:hover{background:rgba(244,244,242,.18)} #rChamp button.danger{border-color:rgba(225,6,0,.55);color:#ff8a82}
+  #openChamp{display:block;padding:9px 18px 8px;font:inherit;font-weight:800;font-size:17px;width:max-content;background:rgba(255,210,63,.14);color:var(--gold);border:1px solid rgba(255,210,63,.55);border-radius:4px;cursor:pointer;letter-spacing:.14em;text-transform:uppercase;transition:background .15s}
+  #openChamp:hover{background:rgba(255,210,63,.28)}
   #rLights{position:absolute;left:50%;top:20%;transform:translateX(-50%);display:flex;gap:14px;padding:14px 20px;background:linear-gradient(180deg,#161920,#0a0c10);border:1px solid rgba(255,255,255,.14);border-radius:10px;box-shadow:0 18px 46px rgba(0,0,0,.65);opacity:0;transition:opacity .25s}
   #rLights.on{opacity:1} #rLights i{width:50px;height:50px;border-radius:50%;background:#1e0808;box-shadow:inset 0 0 0 4px #0e1014,inset 0 2px 6px rgba(0,0,0,.8)}
   #rLights i.lit{background:radial-gradient(circle at 38% 36%,#ffd0c8 0,#ff2614 36%,#9e0000 100%);box-shadow:0 0 28px 8px rgba(255,36,18,.62),inset 0 0 0 4px #121316}
@@ -532,12 +544,32 @@ window.FRRace = function (G) {
   `;
   document.head.appendChild(css);
   const hud = document.createElement('div'); hud.id = 'rHud';
-  hud.innerHTML = '<div id="rPos"><b>P1<i>/10</i></b><div>LAP 1 / 5</div><small></small><div id="rSec"><i>S1</i><i>S2</i><i>S3</i></div></div><div id="rRC"></div><div id="rTower"></div><canvas id="rMap" width="420" height="420"></canvas><canvas id="rRadar" width="264" height="264"></canvas><div id="rLights"><i></i><i></i><i></i><i></i><i></i></div>';
+  hud.innerHTML = '<div id="rPos"><b>P1<i>/10</i></b><div>LAP 1 / 5</div><small></small><div id="rSec"><i>S1</i><i>S2</i><i>S3</i></div></div><div id="rRC"></div><div id="rTower"></div><div id="rRadio"><div class="rh"><span>TEAM RADIO · ENGINEER</span><span class="rw"><i></i><i></i><i></i><i></i><i></i></span></div><p></p></div><div id="rLaunch">REV TO 10–12K FOR OPTIMAL LAUNCH</div><canvas id="rMap" width="420" height="420"></canvas><canvas id="rRadar" width="264" height="264"></canvas><div id="rLights"><i></i><i></i><i></i><i></i><i></i></div>';
   document.body.appendChild(hud);
   const res = document.createElement('div'); res.id = 'rRes'; document.body.appendChild(res);
+  const champEl = document.createElement('div'); champEl.id = 'rChamp'; document.body.appendChild(champEl);
+  champEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  champEl.addEventListener('click', (e) => {
+    if (e.target === champEl || (e.target.dataset && e.target.dataset.a === 'close')) { champEl.classList.remove('show'); return; }
+    if (e.target.dataset && e.target.dataset.a === 'reset') { try { localStorage.removeItem(CHAMP_KEY); } catch (er) {} CHAMP = loadChamp(); openChamp(); }
+  });
+  function openChamp() {
+    const rows = champRows().map((c, i) => `<tr class="${c.pl ? 'me' : ''}"><td>${i + 1}</td><td class="c"><i style="background:${c.colour}"></i></td><td>${c.driver}</td><td>${c.team}</td><td style="color:rgba(244,244,242,.6);font-size:.8em">${c.style || ''}</td><td>${c.wins || '-'}</td><td style="color:var(--gold)">${c.pts}</td></tr>`).join('');
+    champEl.innerHTML = `<div class="box"><h2>Season <em>Standings.</em></h2><div class="sub">F1 DRIVERS CHAMPIONSHIP  ·  ${CHAMP.races} RACE${CHAMP.races === 1 ? '' : 'S'} COMPLETED</div>
+      <table><tr style="color:rgba(244,244,242,.5);font-size:13px;letter-spacing:.2em"><td>POS</td><td></td><td>DRIVER</td><td>TEAM</td><td>STYLE</td><td>WINS</td><td>PTS</td></tr>${rows}</table>
+      <div class="row"><button type="button" data-a="close">CLOSE</button><button type="button" data-a="reset" class="danger">RESET SEASON</button></div></div>`;
+    champEl.classList.add('show');
+  }
   res.addEventListener('pointerdown', (e) => e.stopPropagation());
   res.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button[data-k]'); if (b) key(b.dataset.k); });   // touch: the results keys as buttons
-  const posB = hud.querySelector('#rPos b'), posL = hud.querySelector('#rPos div'), posS = hud.querySelector('#rPos small'), tower = $('rTower'), lightsEl = $('rLights'), lightEls = Array.from(lightsEl.children), mapCv = $('rMap'), mx = mapCv.getContext('2d'), radarCv = $('rRadar'), rx = radarCv.getContext('2d');
+  const posB = hud.querySelector('#rPos b'), posL = hud.querySelector('#rPos div'), posS = hud.querySelector('#rPos small'), tower = $('rTower'), lightsEl = $('rLights'), lightEls = Array.from(lightsEl.children), mapCv = $('rMap'), mx = mapCv.getContext('2d'), radarCv = $('rRadar'), rx = radarCv.getContext('2d'), radioEl = $('rRadio'), radioP = radioEl.querySelector('p'), launchEl = $('rLaunch');
+  let radioTimer = 0;
+  function radio(msg) {
+    if (!radioEl) return;
+    radioP.textContent = msg; radioEl.classList.add('on');
+    if (AUD && AUD.radioBeep) AUD.radioBeep();
+    clearTimeout(radioTimer); radioTimer = setTimeout(() => radioEl.classList.remove('on'), 4800);
+  }
   const secEls = Array.from(hud.querySelectorAll('#rSec i')), rcEl = $('rRC');
   function showSector(s, t, col) { const e = secEls[s]; e.textContent = 'S' + (s + 1) + '  ' + t.toFixed(3); e.className = col; if (s === 0) { secEls[1].classList.add('old'); secEls[2].classList.add('old'); } }
   function rc(text, kind) {   // race control message (top centre), a few seconds each, three at most
@@ -596,19 +628,29 @@ window.FRRace = function (G) {
     });
   }
   function showResults() {
+    if (R.qualiGrid) {
+      const G0 = R.qualiGrid, poleT = G0[0].t, pi = G0.findIndex((c) => c.pl) + 1;
+      const rows = G0.map((c, i) => `<tr class="${c.pl ? 'me' : ''}"><td>${i + 1}</td><td class="c"><i style="background:${c.colour}"></i></td><td>${c.driver}</td><td>${c.team}</td><td>${c.del ? 'DELETED' : fmt(c.t)}</td><td>${c.del ? '-' : i === 0 ? 'POLE' : '+' + (c.t - poleT).toFixed(3)}</td></tr>`).join('');
+      res.innerHTML = `<div class="box"><h2>${pi === 1 && !P.lapDel ? 'Pole <em>Position.</em>' : 'Qualified <em>P' + pi + '</em>'}</h2><div class="sub">${G.circuitName().toUpperCase()}  ·  ONE-SHOT QUALIFYING  ·  ${DIFF[SET.diff].name}</div>
+        <table><tr style="color:rgba(244,244,242,.5);font-size:14px;letter-spacing:.2em"><td>GRID</td><td></td><td>DRIVER</td><td>TEAM</td><td>LAP TIME</td><td>GAP</td></tr>${rows}</table>
+        <div class="keys"><b>ENTER</b> START GRAND PRIX FROM P${pi} &nbsp; · &nbsp; <b>R</b> RE-QUALIFY &nbsp; · &nbsp; <b>ESC</b> COOL-DOWN</div>
+        <div class="rbtns"><button type="button" data-k="Enter" class="main">START RACE FROM P${pi}</button><button type="button" data-k="KeyR">RE-QUALIFY</button><button type="button" data-k="Escape">COOL-DOWN</button></div></div>`;
+      res.classList.add('show'); R.results = true; return;
+    }
     const L = order(), lead = L[0];
+    if (P.finishT && !P.dnf && !R.champAwarded) awardChamp(L);
     // cars still running get their place by progress; the player has finished
     const rows = L.map((c, i) => { const R0 = c.pl ? PLAYER_ROW : c.ai.R; const time = i === 0 ? (c.fin ? fmt(c.ft) : '-') : gapOf(c, lead);
       const used = c.pl ? S.used : c.ai.used, tyres = used.split('').map((k) => `<span style="color:${CMP[k].col}">${k}</span>`).join('-'), fl = R.fl && (c.pl ? R.fl.c === P : R.fl.c === c.ai);
       const pts = c.dnf || !c.fin ? 0 : PTS[i] || 0;
-      return `<tr class="${c.pl ? 'me' : ''}"><td>${i + 1}</td><td class="c"><i style="background:${c.colour}"></i></td><td>${R0.driver}</td><td>${c.pl ? '' : R0.team}</td><td>${time}${c.pen ? ' <span style="color:#ff5a4f">(+' + c.pen + 'S)</span>' : ''}</td><td${fl ? ' style="color:#d9a6ff"' : ''}>${c.best ? fmt(c.best) : '-'}</td><td>${tyres}</td><td>${pts || ''}</td></tr>`; }).join('');
+      return `<tr class="${c.pl ? 'me' : ''}"><td>${i + 1}</td><td class="c"><i style="background:${c.colour}"></i></td><td>${R0.driver}</td><td>${c.pl ? '' : R0.team}</td><td>${time}${c.pen ? ' <span style="color:#ff5a4f">(+' + c.pen + 'S)</span>' : ''}</td><td${fl ? ' style="color:#d9a6ff"' : ''}>${c.best ? fmt(c.best) : '-'}</td><td>${tyres}</td><td>${pts ? '+' + pts : ''}</td></tr>`; }).join('');
     const pi = L.findIndex((c) => c.pl) + 1;
     let prevBest = 99; try { prevBest = +localStorage.getItem('fr.podium.' + G.circuitId()) || 99; } catch (e) { /* storage blocked */ }
     const bestTxt = !P.dnf && pi < prevBest ? (prevBest < 99 ? '  ·  NEW BEST FINISH (WAS P' + prevBest + ')' : '') : prevBest < 99 ? '  ·  BEST FINISH HERE P' + prevBest : '';
     res.innerHTML = `<div class="box"><h2>${P.dnf ? 'Did not <em>finish.</em>' : pi === 1 ? 'Winner<em>.</em>' : 'Finished <em>P' + pi + '</em>'}</h2><div class="sub">${G.circuitName().toUpperCase()}  ·  ${R.laps} LAPS  ·  ${DIFF[SET.diff].name}  ·  BEST LAP ${P.best ? fmt(P.best) : '-'}${S.asstTot ? '  ·  DRIVING AIDS ON' : bestTxt}${R.fl ? '  ·  FASTEST LAP ' + (R.fl.c === P ? 'YOU' : R.fl.c.R.code) + ' ' + fmt(R.fl.t) : ''}</div>
       <table><tr style="color:rgba(244,244,242,.5);font-size:14px;letter-spacing:.2em"><td>POS</td><td></td><td>DRIVER</td><td>TEAM</td><td>TIME / GAP</td><td>BEST LAP</td><td>TYRES</td><td>PTS</td></tr>${rows}</table>
-      <div class="keys"><b>ENTER</b> RACE AGAIN &nbsp; · &nbsp; <b>P</b> FREE PRACTICE &nbsp; · &nbsp; <b>ESC</b> COOL-DOWN LAP</div>
-      <div class="rbtns"><button type="button" data-k="Enter" class="main">RACE AGAIN</button><button type="button" data-k="KeyP">FREE PRACTICE</button><button type="button" data-k="Escape">COOL-DOWN LAP</button></div></div>`;
+      <div class="keys"><b>ENTER</b> RACE AGAIN &nbsp; · &nbsp; <b>S</b> STANDINGS (${CHAMP.pts.YOU || 0} PTS) &nbsp; · &nbsp; <b>P</b> PRACTICE &nbsp; · &nbsp; <b>ESC</b> COOL-DOWN</div>
+      <div class="rbtns"><button type="button" data-k="Enter" class="main">RACE AGAIN</button><button type="button" data-k="KeyS">STANDINGS</button><button type="button" data-k="KeyP">PRACTICE</button><button type="button" data-k="Escape">COOL-DOWN</button></div></div>`;
     res.classList.add('show'); R.results = true;
     try { const k = 'fr.podium.' + G.circuitId(), b = +localStorage.getItem(k) || 99; if (!P.dnf && !S.asstTot && pi < b) localStorage.setItem(k, String(pi)); } catch (e) { /* storage blocked */ }
   }
@@ -655,7 +697,13 @@ window.FRRace = function (G) {
     sync(); return box;
   }
   window.addEventListener('resize', () => syncs.forEach((f) => f()));
-  { const menu = $('menu'), btns = menu && menu.querySelector('.btns'); if (btns) btns.parentNode.insertBefore(setupPanel(() => setupGrid()), btns); }
+  { const menu = $('menu'), btns = menu && menu.querySelector('.btns');
+    if (btns) {
+      btns.parentNode.insertBefore(setupPanel(() => setupGrid()), btns);
+      const cb = document.createElement('button'); cb.type = 'button'; cb.id = 'openChamp'; cb.textContent = 'Standings';
+      cb.addEventListener('click', (e) => { e.stopPropagation(); openChamp(); });
+      btns.appendChild(cb);
+    } }
 
   // ------------------------------------------------------------------ main update (called from the game's step, same dt)
   function update(dt) {
@@ -664,13 +712,58 @@ window.FRRace = function (G) {
     R.t += dt; if (R.ghostT > 0) R.ghostT -= dt;
     if (R.state === 'grid') {
       const n = clamp(Math.floor(R.t - 0.6), 0, 5); if (n !== R.lights) { R.lights = n; drawLights(); if (n > 0) AUD.beep(440, 0.14, 0.24); }
-      if (R.t >= R.outAt) { R.state = 'run'; R.t = 0; R.lights = 0; R.hold = false; drawLights(); AUD.beep(880, 0.28, 0.28); toast('LIGHTS OUT'); P.lapStart = 0; ais.forEach((ai) => { ai.lapStart = 0; }); firstT = new Map(); }
+      if (launchEl) {
+        const rpm = S.rpm || 3800, opt = rpm >= 9500 && rpm <= 12800, hi = rpm > 12800;
+        launchEl.className = 'on' + (opt ? ' opt' : hi ? ' hi' : '');
+        launchEl.textContent = opt ? 'OPTIMAL LAUNCH RPM' : hi ? 'HIGH REVS · WHEELSPIN RISK' : 'HOLD THROTTLE · 10–12K OPTIMAL';
+      }
+      if (R.t >= R.outAt) {
+        if (launchEl) launchEl.className = '';
+        const rpm = S.rpm || 3800;
+        if (rpm >= 9500 && rpm <= 12800) { S.boostT = Math.max(S.boostT || 0, 0.35); toast('LIGHTS OUT  ·  PERFECT LAUNCH'); }
+        else toast('LIGHTS OUT');
+        R.state = 'run'; R.t = 0; R.lights = 0; R.hold = false; drawLights(); AUD.beep(880, 0.28, 0.28); P.lapStart = 0; ais.forEach((ai) => { ai.lapStart = 0; }); firstT = new Map();
+      }
       trackPlayer(dt); ais.forEach((ai) => { if (ai.on) { pose(ai, dt); render(ai, dt); } });
       if ((towerT += dt) > 0.5) { towerT = 0; updateTower(); }
       traffic(); return;
     }
+    if (launchEl && launchEl.classList.contains('on')) launchEl.className = '';
+    if (R.state === 'quali') {
+      trackPlayer(dt);
+      if (R.qualiPhase === 1) {
+        P.offT = S.pastLimit && S.vf > 12 ? (P.offT || 0) + dt : 0;
+        if (P.offT > TL.hold && !P.lapDel) { P.lapDel = true; rc('QUALIFYING LAP DELETED  ·  TRACK LIMITS', 'r'); AUD.beep(440, 0.25); }
+      }
+      posB.innerHTML = 'Q<i>1</i>'; posL.textContent = R.qualiPhase === 0 ? 'OUT LAP · CROSS LINE' : 'FLYING LAP · ' + fmt(R.t - P.lapStart);
+      posS.textContent = P.lapDel ? 'LAP DELETED' : 'SOFT · FULL ERS';
+      if (tower.innerHTML !== '') tower.innerHTML = '';
+      if (R.state === 'done' && !R.results && (R.doneT += dt) > 1.2) showResults();
+      return;
+    }
     if (R.t > 1.2 && lightsEl.classList.contains('on')) drawLights();
     trackPlayer(dt);
+    // VSC & Marshal Flags lifecycle
+    if (R.vsc > 0) {
+      R.vsc -= dt;
+      if (R.vsc <= 2.5 && !R.vscEndWarn) { R.vscEndWarn = true; rc('VSC ENDING  ·  PREPARE FOR GREEN FLAG', 'y'); }
+      if (R.vsc <= 0) { R.vsc = 0; R.greenT = 3.2; rc('GREEN FLAG  ·  TRACK CLEAR', ''); toast('GREEN FLAG'); AUD.beep(880, 0.2, 0.22); }
+    } else if (R.greenT > 0) R.greenT = Math.max(0, R.greenT - dt);
+    else if (R.yellowT > 0) R.yellowT = Math.max(0, R.yellowT - dt);
+    if (R.state === 'run' && !P.finishT) {
+      const anyOff = ais.some((a) => a.on && a.grass);
+      if (anyOff && R.vsc <= 0 && R.yellowT <= 0) R.yellowT = 2.5;
+      if (!R.vscUsed && R.laps >= 5 && R.t > 28 && P.lap < R.laps && (anyOff || R.contacts >= 2) && Math.random() < dt * 0.09) {
+        R.vscUsed = true; R.vsc = 12; R.vscEndWarn = false;
+        rc('VIRTUAL SAFETY CAR DEPLOYED  ·  135 KM/H DELTA', 'y'); toast('VIRTUAL SAFETY CAR');
+        if (AUD && AUD.vscAlert) AUD.vscAlert();
+        radio('Virtual Safety Car deployed — good window to box for tyres!');
+      }
+      if (!R.radioTyre && S.tyres < 0.34 && P.lap < R.laps && !S.inPit) {
+        R.radioTyre = true; radio('Box this lap, box this lap — tyres are falling off.');
+      }
+    }
+    if (setFlagLights) setFlagLights(R.vsc > 0 || R.yellowT > 0 ? 'yellow' : R.greenT > 0 ? 'green' : R.blue ? 'blue' : 'off');
     if (R.state === 'run' && !P.finishT && R.t > 3) {   // track limits: the whole car past the white line and the kerb (S.pastLimit, game.js)
       P.offT = S.pastLimit && S.vf > 12 ? (P.offT || 0) + dt : 0;   // fully off for most of a second: brushing the line (or a quick run wide) doesn't count
       if (P.offT > TL.hold && !P.offNow) {
@@ -686,18 +779,23 @@ window.FRRace = function (G) {
       if (blue && !R.blue && R.t - R.blueMsgT > 10) { R.blueMsgT = R.t; rc('BLUE FLAG  ·  LET THE LEADER THROUGH', 'b'); }
       R.blue = blue;
     }
+    // the engineer introduces a rival the first time you run nose to tail with them
+    if (R.state === 'run' && !P.finishT && R.t > 14 && R.t - (R.introT || -99) > 16) for (const ai of ais) {
+      if (!ai.on || ai.met || ai.ps) continue; const ds = wrapDs(P.i, ai.u); if (Math.abs(ds) > 16) { ai.near = 0; continue; }
+      if ((ai.near = (ai.near || 0) + dt) > 2.5) { ai.met = true; R.introT = R.t; const n = ai.R.driver.split(' ')[1]; radio((ds > 0 ? n + ' ahead. ' : n + ' behind. ') + ai.R.trait.radio); break; }
+    }
     const pRaw = P.raw; others.length = 0;
     ais.forEach((ai) => { if (ai.on) others.push(ai); });
     others.push({ u: P.i, d: P.d, v: Math.max(0, S.vf), pl: true, lap: P.lap });
     ais.forEach((ai) => {
       if (!ai.on) return;
       if (ai.react > 0 && R.t < ai.react) { pose(ai, dt); render(ai, dt); return; }
-      drive(ai, dt, pRaw); pose(ai, dt);
+      DRV.drive(ai, dt, pRaw); pose(ai, dt);
     });
     collide();
     ais.forEach((ai) => { if (ai.on) render(ai, dt); });
     if ((towerT += dt) > 0.25) { towerT = 0; updateTower(); }
-    posS.textContent = R.blue ? 'BLUE FLAG' : S.otm ? 'OVERTAKE MODE' : R.draft > 0.25 ? 'SLIPSTREAM' : ''; posS.classList.toggle('blue', !!R.blue);
+    posS.textContent = R.vsc > 0 ? 'VSC · 135 KM/H' : R.blue ? 'BLUE FLAG' : S.otm ? 'OVERTAKE MODE' : R.draft > 0.25 ? 'SLIPSTREAM' : ''; posS.classList.toggle('blue', !!R.blue);
     if (R.state === 'run' && R.leaderT && ais.every((a) => !a.on || a.finishT)) {   // everyone else is in: 30 s to get to the line, then you're out
       if (!R.allT) { R.allT = R.t; toast('30 SECONDS TO TAKE THE FLAG'); }
       if (R.t - R.allT > 30) { P.dnf = true; P.finishT = R.t; R.state = 'done'; R.doneT = 2.4; toast('RACE OVER'); }
@@ -723,9 +821,17 @@ window.FRRace = function (G) {
 
   // keys while racing (the game forwards them)
   function key(code) {
+    if (champEl.classList.contains('show')) { if (code === 'Escape' || code === 'KeyS') champEl.classList.remove('show'); return true; }
     if (code === 'KeyI' && R.state !== 'off' && !R.results) { R.showInt = !R.showInt; updateTower(true); return true; }
     if (R.results) {
+      if (R.qualiGrid) {
+        if (code === 'Enter' || code === 'NumpadEnter') { SET.mode = 'race'; store.set('fr.race', SET); syncs.forEach((f) => f()); setupGrid(); return true; }
+        if (code === 'KeyR') { setupGrid(); return true; }
+        if (code === 'Escape') { hideResults(); return true; }
+        return true;
+      }
       if (code === 'Enter' || code === 'NumpadEnter') { setupGrid(); return true; }
+      if (code === 'KeyS') { openChamp(); return true; }
       if (code === 'KeyP') { SET.mode = 'practice'; store.set('fr.race', SET); stop(); toast('FREE PRACTICE'); return true; }
       if (code === 'Escape') { hideResults(); return true; }
       return true;
@@ -737,8 +843,8 @@ window.FRRace = function (G) {
   }
 
   return {
-    get state() { return R.state; }, get twoCompounds() { return twoCompounds(); }, get hold() { return R.hold; }, get draft() { return R.state === 'run' ? R.draft : 0; }, get racing() { return R.state !== 'off'; }, get results() { return R.results; },
-    SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, refreshSetup: () => syncs.forEach((f) => f()), count: ROSTER.length, bootCount: LITE ? Math.min(ROSTER.length, SET.ai) : ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune,
+    get state() { return R.state; }, get twoCompounds() { return twoCompounds(); }, get hold() { return R.hold; }, get draft() { return R.state === 'run' ? R.draft : 0; }, get dirty() { return R.state === 'run' ? R.dirty || 0 : 0; }, get racing() { return R.state !== 'off'; }, get results() { return R.results; }, get vsc() { return R.vsc; },
+    SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, refreshSetup: () => syncs.forEach((f) => f()), count: ROSTER.length, bootCount: LITE ? Math.min(ROSTER.length, SET.ai) : ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune, openChamp, radio,
     startLights() { if (R.state === 'grid') { R.t = 0; } },
   };
 };

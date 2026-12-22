@@ -135,7 +135,7 @@ window.FRGarage = (function () {
       lrow.append(lm, lsegs, lp); gsn.append(el('div', 'lbl', 'REAL ENGINE LEVEL'), lrow);
       const hear = el('button', 'chip wide', 'HEAR IT (REV)'); hear.type = 'button'; hear.addEventListener('click', () => au.demoRev()); gsn.append(hear);
       const note = el('p', 'note'); gsn.append(note);
-      function sync() { opts.forEach((b, i) => b.classList.toggle('on', i === au.voice)); lcells.forEach((c, k) => c.classList.toggle('on', k <= au.level)); lm.disabled = au.level <= 0; lp.disabled = au.level >= au.levels - 1; note.textContent = au.realError ? 'Real engine files did not load; the synth plays alone.' : au.realReady ? 'The recording is layered over the built-in engine and pitch-locked to it. Press E while driving to switch. Turn the volume up with + (the garage also needs sound on: M).' : 'Loading the engine recordings...'; }
+      function sync() { opts.forEach((b, i) => b.classList.toggle('on', i === au.voice)); lcells.forEach((c, k) => c.classList.toggle('on', k <= au.level)); lm.disabled = au.level <= 0; lp.disabled = au.level >= au.levels - 1; note.textContent = au.realError ? 'Real engine file did not load; fallback synth active.' : au.realReady ? 'Single unified Formula 1 engine sound from idle to redline. Use -/+ to adjust volume or M to mute.' : 'Loading the Formula 1 engine recording...'; }
       sync(); gsn.addEventListener('pointerenter', sync); document.querySelectorAll('#gTabs button').forEach((b) => b.addEventListener('click', sync));
     }
 

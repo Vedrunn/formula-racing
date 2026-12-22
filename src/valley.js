@@ -78,9 +78,10 @@ window.FRValley = function (c) {
     const sp = th + 9; for (let k = 0; k < 4; k++) { const a = q4[k], b = q4[(k + 1) % 4]; tri(gr, P(a[0] * 1.1, th - 0.3, tz + a[1] * 1.1), P(b[0] * 1.1, th - 0.3, tz + b[1] * 1.1), P(0, sp, tz), [[0, 0], [1, 0], [0.5, 1]], [0.26, 0.27, 0.3]); }
     quad(gw, P(-0.12, sp, tz + 0.12), P(0.12, sp, tz + 0.12), P(0.12, sp + 2.4, tz + 0.12), P(-0.12, sp + 2.4, tz + 0.12), [0, 0, 0.05, 0.5], [0.9, 0.8, 0.4]);   // cross / finial
   }
+  const HOUSE = (c.env && c.env.house) || {};
   function village() {
     const site = siteVillage(); if (!site) return; const gw = geo(), gr = geo(), cx = site.x, cz = site.z, st = rnd(0, PI), placed = [];
-    const wallCols = [[1.0, 0.96, 0.88], [0.98, 0.84, 0.62], [0.95, 0.78, 0.72], [0.92, 0.94, 0.88], [0.86, 0.9, 0.96], [1.0, 0.9, 0.7]], roofCols = [[0.78, 0.36, 0.22], [0.72, 0.32, 0.2], [0.42, 0.34, 0.3], [0.56, 0.26, 0.17]];
+    const wallCols = HOUSE.walls || [[1.0, 0.96, 0.88], [0.98, 0.84, 0.62], [0.95, 0.78, 0.72], [0.92, 0.94, 0.88], [0.86, 0.9, 0.96], [1.0, 0.9, 0.7]], roofCols = HOUSE.roofs || [[0.78, 0.36, 0.22], [0.72, 0.32, 0.2], [0.42, 0.34, 0.3], [0.56, 0.26, 0.17]];
     const fits = (x, z, r) => placed.every((p) => Math.hypot(p[0] - x, p[1] - z) > p[2] + r);
     { const y = ground(cx, cz); addChurch(gw, gr, cx, cz, y, st); placed.push([cx, cz, 13]); }
     for (let n = 0, tries = 0; n < 17 && tries < 400; tries++) {
@@ -172,6 +173,30 @@ window.FRValley = function (c) {
   }
   birds.update = () => {};
 
-  village(); windfarm(); pylons(); birds();
+  // ---- rocky hillside outcrops / boulders on sloped terrain outside the circuit
+  function rocks() {
+    const tr = TR.filter((_, i) => i % 3 === 0), list = [];
+    const nearT = (x, z) => { let d2 = 1e18; for (let k = 0; k < tr.length; k++) { const dx = x - tr[k].x, dz = z - tr[k].z; d2 = Math.min(d2, dx * dx + dz * dz); } return Math.sqrt(d2); };
+    const hitP = (x, z) => PATCHES.some((p) => Math.abs(x - p.x) < p.hw + 8 && Math.abs(z - p.z) < p.hh + 8);
+    for (let tries = 0; list.length < 75 && tries < 2400; tries++) {
+      const x = ri(ER.x0 + 40, ER.x1 - 40), z = ri(ER.z0 + 40, ER.z1 - 40);
+      if (nearT(x, z) < 34 || hitP(x, z) || (c.inClear && c.inClear(x, z, 20))) continue;
+      const y = ground(x, z), sl = Math.hypot(ground(x + 4, z) - ground(x - 4, z), ground(x, z + 4) - ground(x, z - 4)) / 8;
+      if (sl < 0.08 && R() < 0.72) continue;   // mostly cluster on sloped hillsides and ridges
+      list.push({ x, y, z, sx: ri(1.4, 4.2), sy: ri(0.9, 2.5), sz: ri(1.4, 3.8), ry: ri(0, PI * 2), rx: ri(-0.25, 0.25), shade: ri(0.68, 1.06) });
+    }
+    if (!list.length) return;
+    const rg = new T.DodecahedronGeometry(1, 1); const rp = rg.attributes.position;
+    for (let i = 0; i < rp.count; i++) { const vx = rp.getX(i), vy = rp.getY(i), vz = rp.getZ(i), n = 0.8 + 0.32 * Math.sin(vx * 5.3 + vy * 3.7 + vz * 4.1); rp.setXYZ(i, vx * n, vy * n * 0.72, vz * n); }
+    rg.computeVertexNormals();
+    const rm = new T.MeshStandardMaterial({ color: (c.env && c.env.rock) || 0x7b7872, roughness: 0.94, metalness: 0.04, flatShading: true });
+    const im = new T.InstancedMesh(rg, rm, list.length), M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
+    list.forEach((o, i) => { E.set(o.rx, o.ry, 0); Q.setFromEuler(E); P.set(o.x, o.y - o.sy * 0.28, o.z); S.set(o.sx, o.sy, o.sz); M.compose(P, Q, S); im.setMatrixAt(i, M); C.setRGB(o.shade, o.shade * 0.98, o.shade * 0.94); im.setColorAt(i, C); });
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    out.rocks = list.length;
+  }
+
+  const on = (k) => !c.env || !c.env.valley || c.env.valley.includes(k);   // env.valley picks which of these a place has
+  if (on('village')) village(); if (on('rocks')) rocks(); if (on('windfarm')) windfarm(); if (on('pylons')) pylons(); if (on('birds')) birds();
   return { info: out, flocks, update(t, world) { TIME.value = t % 1000; birds.update(t); turbines.forEach((w) => w.update(t)); } };
 };

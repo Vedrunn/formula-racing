@@ -83,10 +83,11 @@ window.FRPost = function (renderer, T, opts) {
       if (uFlare > 0.001) col += flare(vUv, sh.a) * uFlare;
       col *= uExposure;
       col = aces(col);
+      { float gr = max(0.0, col.g - max(col.r, col.b)); col.g -= gr * 0.46; col.r += gr * 0.1; col.b += gr * 0.05; }      // foliage on film: greens fall back toward olive instead of glowing
       float l = lum(col); col = mix(vec3(l), col, uSat);                                         // saturation
       col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);                                        // gentle S-curve
       l = lum(col);
-      col = mix(col, col * vec3(0.92, 1.0, 1.09) + vec3(-0.004, 0.0, 0.008), (1.0 - smoothstep(0.0, 0.38, l)) * uGrade);   // cool, slightly lifted shadows
+      col = mix(col, col * vec3(0.99, 1.0, 0.99) + vec3(0.0, 0.0, 0.002), (1.0 - smoothstep(0.0, 0.38, l)) * uGrade);   // cool, slightly lifted shadows
       col = mix(col, col * vec3(1.07, 1.0, 0.89), smoothstep(0.42, 0.95, l) * uGrade);                                    // warm highlights
       vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0); col *= mix(1.0, smoothstep(1.05, 0.28, length(q)), uVig);
       col = toSRGB(col);
@@ -138,7 +139,7 @@ window.FRPost = function (renderer, T, opts) {
       pass(shaftMat, shaftRT);
       const u = compMat.uniforms; u.tScene.value = hdr.texture; for (let i = 0; i < LEVELS; i++) u['tB' + i].value = lv[i].a.texture; u.tShaft.value = shaftRT.texture;
       u.uBloom.value = p.bloom == null ? 0.35 : p.bloom; u.uExposure.value = p.exposure == null ? 1 : p.exposure; u.uBlur.value = p.blur || 0; u.uVig.value = p.vig == null ? 0.4 : p.vig;
-      u.uTime.value = (p.time || 0) % 100; u.uAspect.value = W / H; u.uSat.value = p.sat == null ? 1.08 : p.sat; u.uSharp.value = p.sharp || 0; u.uTexel.value.set(1 / W, 1 / H);
+      u.uTime.value = (p.time || 0) % 100; u.uAspect.value = W / H; u.uSat.value = p.sat == null ? 1.0 : p.sat; u.uSharp.value = p.sharp || 0; u.uTexel.value.set(1 / W, 1 / H);
       u.uCA.value = p.ca || 0; u.uShaft.value = on ? p.shaft || 0 : 0; u.uFlare.value = on ? p.flare || 0 : 0; u.uGrain.value = p.grain || 0; u.uGrade.value = p.grade || 0; if (sun) u.uSun.value.set(sun.x, sun.y);
       pass(compMat, null);
     },

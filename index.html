@@ -216,6 +216,8 @@
     body #rRC{top:56px} body #rRC .m{font-size:10px;padding:2px 8px 2px;border-left-width:3px} body #rRC .m b{font-size:7px;margin-right:6px}
     body #rMap{right:max(12px,env(safe-area-inset-right));bottom:auto;top:84px;width:84px;height:84px}
     body #rRadar{bottom:86px;width:82px;height:82px}
+    body #rRadio{right:max(12px,env(safe-area-inset-right));top:174px;width:190px;padding:5px 8px} body #rRadio .rh{font-size:8px;margin-bottom:2px} body #rRadio p{font-size:10px}
+    body #rLaunch{top:27%;font-size:10px;padding:3px 9px}
     body #rLights{top:13%;gap:7px;padding:6px 9px;border-radius:7px} body #rLights i{width:24px;height:24px;box-shadow:inset 0 0 0 3px #121316}
     /* results + pause */
     body #rRes .box{min-width:0;width:min(680px,96vw);max-height:96vh;overflow:auto;padding:10px 14px 10px}
@@ -250,7 +252,7 @@
 <div id="hud">
   <div id="tl">
     <div class="t">FORMULA <i>RACING</i></div>
-    <small>WASD drive &nbsp;·&nbsp; SHIFT boost &nbsp;·&nbsp; 1/2/3 tyres &nbsp;·&nbsp; C cam &nbsp;·&nbsp; L line &nbsp;·&nbsp; H aids &nbsp;·&nbsp; ESC menu</small>
+    <small>WASD drive &nbsp;·&nbsp; SHIFT boost &nbsp;·&nbsp; 1/2/3 tyres &nbsp;·&nbsp; C cam &nbsp;·&nbsp; N rain &nbsp;·&nbsp; L line &nbsp;·&nbsp; H aids &nbsp;·&nbsp; ESC menu</small>
   </div>
   <div id="tr"><div><span id="lapLbl">LAP</span> <span id="lapT">0:00.0</span></div><div id="delta"></div><div><span id="bestLbl">BEST</span> <span id="best">-</span></div><div>TOP <span id="top">0</span> KM/H</div><div class="coneRow"><span id="coneLbl">CONES</span> <span id="cones">0</span> / <span id="coneMax">0</span></div><div class="fieldOnly">COINS <span id="coins">0</span> / <span id="coinMax">0</span></div><div id="asstTag"></div></div>
   <div id="tlWarn"><span>TRACK LIMITS</span><div><i id="tlWarnBar"></i></div></div>
@@ -267,7 +269,7 @@
 <div id="menu">
   <div class="k">Formula Racing // Grand Prix Series</div>
   <h1>Race<br><em>day.</em></h1>
-  <p>Nine AI rivals, five red lights, live pit strategy, ERS hybrid boost, and seven distinct circuits — or practice solo.</p>
+  <p>Nine AI rivals, Qualifying, Season Standings, VSC, live pit strategy, DRS + ERS boost, and fourteen circuits, from a night city to a snow forest — or practice solo.</p>
   <div class="keys">
     <b>W / S</b><span>Throttle &amp; brake</span>
     <b>A / D</b><span>Steer (gamepad OK)</span>
@@ -355,7 +357,7 @@
 <script>
   // the game scripts are heavy (they build the whole world synchronously), so start them only after the loading screen has had a chance to paint
   (function () {
-    var list = ["lib/three.min.js", "src/lite.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/race.js", "src/assist.js", "src/game.js", "src/touch.js"];
+    var list = ["lib/three.min.js", "src/lite.js", "src/shim.js", "src/audio.js", "src/sky.js", "src/post.js", "src/livery.js", "src/car.js", "src/trees.js", "src/flora.js", "src/valley.js", "src/field.js", "src/pit.js", "src/garage.js", "src/circuits.js", "src/scenes.js", "src/driver.js", "src/race.js", "src/assist.js", "src/weather.js", "src/game.js", "src/touch.js"];
     var started = false;   // rAF and the fallback timer can both fire (a tab opened in the background): load once
     function go() { if (started) return; started = true; list.forEach(function (src) { var e = document.createElement("script"); e.src = src; e.async = false; e.onerror = function () { window.FRLoad.fail("could not load " + src); }; document.body.appendChild(e); }); }
     requestAnimationFrame(function () { setTimeout(go, 60); });

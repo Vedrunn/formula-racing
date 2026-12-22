@@ -376,11 +376,16 @@ float flakeAmt = 0.0;`).replace('#include <roughnessmap_fragment>', `#include <r
       putMirror('carbon', new T.BoxGeometry(0.1, 0.12, 0.028), M4(2.52, 0.16, 0.05));
       putMirror('carbon', new T.BoxGeometry(0.2, 0.01, 0.05), M4(2.62, 0.255, 0.0));
     }
-    // ---- rear wing: pylon, beam wing, main plane, DRS-gapped flap, endplates
+    // ---- rear wing: pylon, beam wing, main plane, animated DRS / active-aero flap, endplates
+    let drsPivot = null;
     {
       const zs = span(-0.47, 0.47, 14, true);
       put('carbon', makeFoil(zs, () => ({ x: -2.42, y: 0.77, chord: 0.3, aoa: 0.2, thick: 0.045, camber: -0.07 }), { N: 9 }));
-      put('wing', makeFoil(zs, () => ({ x: -2.46, y: 0.835, chord: 0.25, aoa: 0.58, thick: 0.035, camber: -0.05 }), { N: 9 }));
+      // separate pivoted upper DRS flap so it visibly opens flat during ERS Boost / Overtake Mode
+      const flapGeo = makeFoil(zs, () => ({ x: -2.46, y: 0.835, chord: 0.25, aoa: 0.58, thick: 0.035, camber: -0.05 }), { N: 9 });
+      flapGeo.translate(2.68, -0.98, 0);
+      drsPivot = new T.Group(); drsPivot.position.set(-2.68, 0.98, 0);
+      const drsMesh = new T.Mesh(flapGeo, M.wing); drsMesh.castShadow = drsMesh.receiveShadow = true; drsPivot.add(drsMesh); body.add(drsPivot);
       put('carbon', makeFoil(span(-0.4, 0.4, 8, true), () => ({ x: -2.27, y: 0.3, chord: 0.21, aoa: 0.16, thick: 0.04, camber: -0.07 }), { N: 8 }));
       put('carbon', plate([[-2.18, 0.42], [-2.18, 0.55], [-2.38, 0.76], [-2.55, 0.78], [-2.55, 0.72], [-2.36, 0.55], [-2.36, 0.42]], 0.03, 0, 0, 0));
       put('carbon', new T.BoxGeometry(0.1, 0.05, 0.12), M4(-2.52, 0.835, 0));
@@ -461,7 +466,48 @@ float flakeAmt = 0.0;`).replace('#include <roughnessmap_fragment>', `#include <r
       M.brakeGlow.color.setRGB(3.5 + 4.5 * h, 0.35 + 1.85 * h * h, 0.05 + 0.35 * h * h * h);
       for (let i = 0; i < wheels.length; i++) if (wheels[i].brake) wheels[i].brake.visible = on;
     };
-    const car = { root, body, wheels, mats: M, redraw, trim, texLed, setFinish, setCompound, setBrakeHeat, meshes, canvases: { side: cvS, sideL: cvSL, top: cvT, back: cvB, wing: cvW, helmet: cvH, tyre: cvTy, rim: cvR } };
+    const setDrs = (open01) => { if (drsPivot) drsPivot.rotation.z = -0.44 * Math.max(0, Math.min(1, open01)); };
+
+    // Exhaust shift fireball cone + dynamic rear light (inspired by skill-endless-scene car-controller VFX)
+    const flameGeo = new T.ConeGeometry(0.11, 0.85, 10, 1, true);
+    flameGeo.rotateZ(-PI / 2); flameGeo.translate(-0.42, 0, 0);
+    const flameMat = new T.MeshBasicMaterial({ color: 0xff6a12, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide });
+    const flameCoreGeo = new T.ConeGeometry(0.055, 0.5, 8, 1, true);
+    flameCoreGeo.rotateZ(-PI / 2); flameCoreGeo.translate(-0.25, 0, 0);
+    const flameCoreMat = new T.MeshBasicMaterial({ color: 0xffe4a0, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide });
+    const flameGrp = new T.Group(); flameGrp.position.set(-2.36, 0.46, 0); flameGrp.visible = false;
+    flameGrp.add(new T.Mesh(flameGeo, flameMat), new T.Mesh(flameCoreGeo, flameCoreMat));
+    body.add(flameGrp);
+
+    // Rear brake / rain-light additive bloom halo (soft radial sprite, no depth test so it spills over rear wing)
+    const haloCv = mkCv(128, 128); const hctx = haloCv.getContext('2d');
+    const hg = hctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+    hg.addColorStop(0, 'rgba(255,60,30,1)'); hg.addColorStop(0.28, 'rgba(255,20,10,0.65)'); hg.addColorStop(0.65, 'rgba(220,0,0,0.18)'); hg.addColorStop(1, 'rgba(180,0,0,0)');
+    hctx.fillStyle = hg; hctx.fillRect(0, 0, 128, 128);
+    const haloMat = new T.SpriteMaterial({ map: mkTex(haloCv, true, false), color: 0xff2210, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, depthTest: false });
+    const brakeHalo = new T.Sprite(haloMat); brakeHalo.position.set(-2.46, 0.34, 0); brakeHalo.scale.set(0.95, 0.95, 1); brakeHalo.visible = false;
+    body.add(brakeHalo);
+
+    const setExhaustFlame = (lvl) => {
+      const a = Math.max(0, Math.min(1, lvl));
+      flameGrp.visible = a > 0.03;
+      if (!flameGrp.visible) return;
+      const jit = 0.85 + Math.random() * 0.35;
+      flameGrp.scale.set(0.55 + a * 0.95 * jit, 0.75 + a * 0.45, 0.75 + a * 0.45);
+      flameMat.opacity = Math.min(0.92, a * 0.95);
+      flameCoreMat.opacity = Math.min(0.95, a * 1.05);
+    };
+    const setBrakeHalo = (lvl) => {
+      const a = Math.max(0, Math.min(1, lvl));
+      const sq = a * a;
+      brakeHalo.visible = sq > 0.04;
+      if (!brakeHalo.visible) return;
+      haloMat.opacity = sq * 0.72;
+      const sc = 0.65 + sq * 0.75;
+      brakeHalo.scale.set(sc, sc, 1);
+    };
+
+    const car = { root, body, wheels, mats: M, redraw, trim, texLed, setFinish, setCompound, setBrakeHeat, setDrs, setExhaustFlame, setBrakeHalo, meshes, canvases: { side: cvS, sideL: cvSL, top: cvT, back: cvB, wing: cvW, helmet: cvH, tyre: cvTy, rim: cvR } };
     W.carList.push(car); return car;
   };
 

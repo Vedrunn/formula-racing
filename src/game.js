@@ -1090,15 +1090,16 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     constructor(max, { additive, hard, fade, puff }) {
       this.max = max; this.i = 0; this.fade = fade; this.puff = !!puff;
       const f = (n) => new Float32Array(max * n);
-      this.rot = f(1); this.spin = f(1); this.vari = f(1); this.pos = f(3); this.vel = f(3); this.age = f(1); this.life = f(1); this.s0 = f(1); this.s1 = f(1); this.a0 = f(1); this.size = f(1); this.alpha = f(1); this.col = f(3); this.grav = f(1); this.drag = f(1);
+      this.rot = f(1); this.spin = f(1); this.vari = f(1); this.pos = f(3); this.vel = f(3); this.age = f(1); this.life = f(1); this.s0 = f(1); this.s1 = f(1); this.a0 = f(1); this.size = f(1); this.alpha = f(1); this.col = f(3); this.grav = f(1); this.drag = f(1); this.gnd = f(1);
       const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.BufferAttribute(this.pos, 3)); g.setAttribute('aSize', new T.BufferAttribute(this.size, 1)); g.setAttribute('aAlpha', new T.BufferAttribute(this.alpha, 1)); g.setAttribute('aColor', new T.BufferAttribute(this.col, 3)); g.setAttribute('aRot', new T.BufferAttribute(this.rot, 1)); g.setAttribute('aVar', new T.BufferAttribute(this.vari, 1));
+      g.setAttribute('position', new T.BufferAttribute(this.pos, 3)); g.setAttribute('aSize', new T.BufferAttribute(this.size, 1)); g.setAttribute('aAlpha', new T.BufferAttribute(this.alpha, 1)); g.setAttribute('aColor', new T.BufferAttribute(this.col, 3)); g.setAttribute('aRot', new T.BufferAttribute(this.rot, 1)); g.setAttribute('aVar', new T.BufferAttribute(this.vari, 1)); g.setAttribute('aGnd', new T.BufferAttribute(this.gnd, 1));
       this.uniforms = { uScale: { value: 800 }, uHard: { value: hard }, uTex: { value: puff ? puffAtlas() : null } };
       const mat = new T.ShaderMaterial({
         uniforms: this.uniforms, transparent: true, depthWrite: false, blending: additive ? T.AdditiveBlending : T.NormalBlending,
         defines: puff ? { PUFF: 1 } : {},
-        vertexShader: 'attribute float aSize; attribute float aAlpha; attribute vec3 aColor; attribute float aRot; attribute float aVar; uniform float uScale; varying float vA; varying vec3 vC; varying float vR; varying float vV; void main(){ vA=aAlpha; vC=aColor; vR=aRot; vV=aVar; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(aSize*uScale/max(0.1,-mv.z),700.0); gl_Position=projectionMatrix*mv; }',
-        fragmentShader: 'varying float vA; varying vec3 vC; varying float vR; varying float vV; uniform float uHard; uniform sampler2D uTex; void main(){ vec2 pc=gl_PointCoord-0.5; float d=length(pc)*2.0; float a=(1.0-smoothstep(uHard,1.0,d))*vA; vec3 col=vC;\n#ifdef PUFF\n float cr=cos(vR), sr=sin(vR); vec2 q=vec2(cr*pc.x-sr*pc.y, sr*pc.x+cr*pc.y)+0.5; vec2 cell=vec2(mod(vV,2.0), floor(vV*0.5)); vec4 t=texture2D(uTex,(clamp(q,0.01,0.99)+cell)*0.5); a=t.a*vA*(1.0-smoothstep(0.82,1.0,d)); col=vC*(0.62+0.5*t.r);\n#endif\n if(a<0.004) discard; gl_FragColor=vec4(col,a); }',
+        vertexShader: 'attribute float aSize; attribute float aAlpha; attribute vec3 aColor; attribute float aRot; attribute float aVar; attribute float aGnd; varying vec4 vG; uniform float uScale; varying float vA; varying vec3 vC; varying float vR; varying float vV; void main(){ vA=aAlpha; vC=aColor; vR=aRot; vV=aVar; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(aSize*uScale/max(0.1,-mv.z),700.0); vG=vec4(viewMatrix[1].xy, position.y-aGnd, gl_PointSize*max(0.1,-mv.z)/uScale); gl_Position=projectionMatrix*mv; }',
+        // a puff is a flat picture facing the camera: it thins out towards the ground (vG: height of this pixel above the road), or the road would cut it off in a straight line
+        fragmentShader: 'varying vec4 vG; varying float vA; varying vec3 vC; varying float vR; varying float vV; uniform float uHard; uniform sampler2D uTex; void main(){ vec2 pc=gl_PointCoord-0.5; float d=length(pc)*2.0; float a=(1.0-smoothstep(uHard,1.0,d))*vA; vec3 col=vC;\n#ifdef PUFF\n float cr=cos(vR), sr=sin(vR); vec2 q=vec2(cr*pc.x-sr*pc.y, sr*pc.x+cr*pc.y)+0.5; vec2 cell=vec2(mod(vV,2.0), floor(vV*0.5)); vec4 t=texture2D(uTex,(clamp(q,0.01,0.99)+cell)*0.5); a=t.a*vA*(1.0-smoothstep(0.82,1.0,d))*smoothstep(0.0,0.05+0.26*vG.w,vG.z+vG.w*(pc.x*vG.x-pc.y*vG.y)); col=vC*(0.62+0.5*t.r);\n#endif\n if(a<0.004) discard; gl_FragColor=vec4(col,a); }',
       });
       this.mesh = new T.Points(g, mat); this.mesh.frustumCulled = false; scene.add(this.mesh); this.geo = g;
     }
@@ -1106,7 +1107,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     emit(x, y, z, vx, vy, vz, life, s0, s1, a0, r, g, b, grav = 0, drag = 0) {
       const i = this.i; this.i = (this.i + 1) % this.max; const p = i * 3;
       this.pos[p] = x; this.pos[p + 1] = y; this.pos[p + 2] = z; this.vel[p] = vx; this.vel[p + 1] = vy; this.vel[p + 2] = vz;
-      this.rot[i] = Math.random() * 6.283; this.spin[i] = (Math.random() - 0.5) * 1.4; this.vari[i] = Math.floor(Math.random() * 4); this.age[i] = 0; this.life[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = a0; this.col[p] = r; this.col[p + 1] = g; this.col[p + 2] = b; this.grav[i] = grav; this.drag[i] = drag;
+      this.rot[i] = Math.random() * 6.283; this.spin[i] = (Math.random() - 0.5) * 1.4; this.vari[i] = Math.floor(Math.random() * 4); this.age[i] = 0; this.life[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = a0; this.col[p] = r; this.col[p + 1] = g; this.col[p + 2] = b; this.grav[i] = grav; this.drag[i] = drag; this.gnd[i] = y - 0.14;
     }
     update(dt, pxScale) {
       this.uniforms.uScale.value = pxScale;
@@ -1118,7 +1119,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
         this.pos[p] += this.vel[p] * dt; this.pos[p + 1] += this.vel[p + 1] * dt; this.pos[p + 2] += this.vel[p + 2] * dt;
         this.size[i] = lerp(this.s0[i], this.s1[i], t); this.alpha[i] = this.a0[i] * this.fade(t); this.rot[i] += this.spin[i] * dt;
       }
-      const g = this.geo.attributes; g.position.needsUpdate = g.aSize.needsUpdate = g.aAlpha.needsUpdate = g.aColor.needsUpdate = g.aRot.needsUpdate = g.aVar.needsUpdate = true;
+      const g = this.geo.attributes; g.position.needsUpdate = g.aSize.needsUpdate = g.aAlpha.needsUpdate = g.aColor.needsUpdate = g.aRot.needsUpdate = g.aVar.needsUpdate = g.aGnd.needsUpdate = true;
     }
   }
   const smoke = new Particles(900, { puff: true, additive: false, hard: 0.0, fade: (t) => Math.min(1, t * 9) * (1 - t) * (1 - t * 0.3) });
@@ -1231,7 +1232,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       sparks.emit(x, S.gh + rnd(0.2, 1.0), z, tx * along + nx * rnd(1, 4), rnd(1, 5), tz * along + nz * rnd(1, 4), rnd(0.25, 0.7), 0.12, 0.05, 1.0, 5.0, rnd(2.6, 4.2), rnd(0.6, 1.8), 9, 0.4);
     }
   }
-  function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); toastT = 1.3; }
+  function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.toggle('low', !!document.querySelector('#rLights.on')); el.classList.add('show'); toastT = 1.3; }   // below the start lights while they are up
 
   // crowd loudness: grows within ~170 m of the grandstand (it stands 20 m off the track at sample 70)
   const STAND = (() => { const t = TR[70]; return { x: t.x - t.rx * (BARRIER + 8), z: t.z - t.rz * (BARRIER + 8) }; })();

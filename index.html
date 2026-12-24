@@ -85,7 +85,7 @@
   #unit{font-size:15px;letter-spacing:.2em;color:rgba(243,238,226,.58);width:46px;padding-top:26px}
   #asstTag{font-size:12px;letter-spacing:.18em;color:#38bdf8;min-height:0;margin-top:2px}
   #toast{position:absolute;left:50%;top:24%;transform:translateX(-50%);font-size:36px;letter-spacing:.1em;color:var(--gold);background:rgba(10,12,16,.84);border:1px solid rgba(255,210,63,.35);border-radius:5px;padding:8px 24px 7px;opacity:0;transition:opacity .22s;white-space:nowrap;box-shadow:0 14px 36px rgba(0,0,0,.5)}
-  #toast.show{opacity:1}
+  #toast.show{opacity:1} #toast.low{top:38%}
 
   /* garage */
   #garage{position:fixed;inset:0;display:none;pointer-events:none}
@@ -205,7 +205,7 @@
     #tyres{left:max(12px,env(safe-area-inset-left));bottom:64px;font-size:9px;letter-spacing:.08em;padding:5px 8px;min-width:116px} #tyres b{font-size:15px} #tyreTemp{font-size:9px;padding:1px 4px} #tyreBar{height:4px;margin-top:3px}
     #tyres small{font-size:7px;margin-top:2px;max-width:110px;line-height:1.15} #tyreC{width:16px;height:16px;line-height:11px;font-size:9px;border-width:2px;margin-right:3px}
     #minimap{left:auto;right:max(12px,env(safe-area-inset-right));bottom:auto;top:78px;width:128px;height:52px}
-    #toast{font-size:16px;top:19%;letter-spacing:.06em;padding:4px 12px}
+    #toast{font-size:16px;top:19%;letter-spacing:.06em;padding:4px 12px} #toast.low{top:37%}
     #tlWarn{top:62px;padding:3px 9px} #tlWarn span{font-size:9px} #tlWarn div{width:96px;height:3px}
     body #rPos{top:4px;padding:4px 10px 5px} body #rPos b{font-size:24px} body #rPos b i{font-size:11px} body #rPos div{font-size:9px;margin-top:1px;letter-spacing:.14em} body #rPos small{font-size:8px;height:9px;margin-top:1px}
     body #rSec{margin-top:2px;gap:3px} body #rSec i{font-size:8px;padding:1px 4px 1px;min-width:44px;border-bottom-width:2px}

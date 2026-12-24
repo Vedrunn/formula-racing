@@ -107,7 +107,7 @@ window.FRWeather = function (O) {
     const mesh = new T.Mesh(cyl, mat);
     mesh.position.y = 140;
     mesh.renderOrder = -2;
-    scene.add(mesh);
+    mesh.userData.dyn = true; scene.add(mesh);
     return { mesh, mat };
   }
   const horizon = buildHorizon(), NIGHT = window.FRCircuits && window.FRCircuits.current.look.night ? 0.2 : 1;   // rain at night: the grey stays dark

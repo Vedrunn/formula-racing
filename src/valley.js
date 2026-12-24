@@ -120,7 +120,7 @@ window.FRValley = function (c) {
       P.set(t.x, t.y + t.hub, t.z); S.set(t.s, t.s, t.s); M.compose(P, Q, S); iN.setMatrixAt(k, M);
       P.set(t.x + Math.sin(t.yaw) * 3.7 * t.s, t.y + t.hub, t.z + Math.cos(t.yaw) * 3.7 * t.s); M.compose(P, Q, S); iH.setMatrixAt(k, M);
     });
-    iT.instanceMatrix.needsUpdate = iN.instanceMatrix.needsUpdate = iH.instanceMatrix.needsUpdate = true; [iT, iN, iH, iB].forEach((m) => { m.frustumCulled = false; scene.add(m); });
+    iT.instanceMatrix.needsUpdate = iN.instanceMatrix.needsUpdate = iH.instanceMatrix.needsUpdate = true; [iT, iN, iH, iB].forEach((m) => { m.frustumCulled = false; scene.add(m); }); iB.userData.dyn = true;
     turbines.push({ update(t) {
       list.forEach((q, k) => {
         for (let b = 0; b < 3; b++) {   // yaw to face the wind, then roll about the shaft

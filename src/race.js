@@ -89,12 +89,13 @@ window.FRRace = function (G) {
 
   // ------------------------------------------------------------------ cars
   const ais = [];
+  const wheels = window.FRWheelPool(T, scene, ROSTER.length);   // src/batch.js
   let shareFrom = null, blobMat = null, blobGeo = null;
   const AIQ = (window.FR_TEXQ || 2) >= 3 ? 0.75 : 0.5;   // livery canvases at 1536 / 1024 px along the car: plenty for a rival
   function buildCar(k) {
     const R = ROSTER[k];
     const L = { team: 'F', pal: Object.assign({ team: R.team, driver: R.driver }, R.pal), ring: '#f2c500', rimAcc: k === 0 ? '#c9ccd3' : R.pal.accent, visor: R.visor, metal: 0.3, rough: 0.32, env: 1.0, coat: 1, flake: 0.6 };
-    const car = W.makeCar(L, { q: AIQ, share: shareFrom }); if (!shareFrom) shareFrom = car;
+    const car = W.makeCar(L, { q: AIQ, share: shareFrom, light: true }); wheels.add(car); if (!shareFrom) shareFrom = car;
     Object.values(car.mats).forEach((m) => { if (m.isMeshBasicMaterial) return; m.envMapIntensity = (m.userData.env == null ? 1 : m.userData.env) * 0.72; });
     if (!blobMat) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.scale(1, 0.5); const g = x.createRadialGradient(128, 128, 10, 128, 128, 128);
@@ -476,10 +477,10 @@ window.FRRace = function (G) {
   css.textContent = `
   #rHud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;font-family:var(--font);font-weight:800;color:var(--cream);font-variant-numeric:tabular-nums}
   body.driving.racing #rHud{opacity:1} body.garage #rHud,body.field #rHud{opacity:0}
-  #rPos{position:absolute;left:50%;top:14px;transform:translateX(-50%);text-align:center;line-height:1;background:linear-gradient(180deg,rgba(12,14,19,.84),rgba(8,10,14,.74));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.11);border-top:3px solid var(--hot);border-radius:4px;padding:8px 22px 9px;box-shadow:0 10px 28px rgba(0,0,0,.38)}
+  #rPos{position:absolute;left:50%;top:14px;transform:translateX(-50%);text-align:center;line-height:1;background:linear-gradient(180deg,rgba(12,14,19,.84),rgba(8,10,14,.74));border:1px solid rgba(255,255,255,.11);border-top:3px solid var(--hot);border-radius:4px;padding:8px 22px 9px;box-shadow:0 10px 28px rgba(0,0,0,.38)}
   #rPos b{font-size:48px;letter-spacing:.02em;line-height:.9} #rPos b i{font-style:normal;font-size:22px;color:rgba(244,244,242,.5);margin-left:2px}
   #rPos div{font-size:15px;letter-spacing:.2em;color:var(--gold);margin-top:4px} #rPos small{display:block;font-size:12px;letter-spacing:.22em;color:#38bdf8;height:14px;margin-top:3px}
-  #rTower{position:absolute;left:24px;top:92px;width:272px;font-size:16px;letter-spacing:.05em;background:rgba(10,12,16,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:4px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.38)}
+  #rTower{position:absolute;left:24px;top:92px;width:272px;font-size:16px;letter-spacing:.05em;background:rgba(10,12,16,.84);border:1px solid rgba(255,255,255,.1);border-radius:4px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.38)}
   #rTower .r{display:flex;align-items:center;height:27px;border-bottom:1px solid rgba(255,255,255,.05);padding:0 10px 0 0;transition:background .15s}
   #rTower .r:last-child{border-bottom:none}
   #rTower .r.me{background:linear-gradient(90deg,rgba(225,6,0,.85),rgba(180,8,4,.62))} #rTower .r.fin span.g{color:var(--gold)}
@@ -490,15 +491,15 @@ window.FRRace = function (G) {
   #rSec{display:flex;gap:5px;justify-content:center;margin-top:6px} #rSec i{font-style:normal;font-size:13px;letter-spacing:.06em;padding:3px 7px 2px;background:rgba(255,255,255,.06);border-bottom:3px solid transparent;border-radius:2px;min-width:74px}
   #rSec i.p{border-color:#c056ff;color:#e8c4ff;background:rgba(192,86,255,.16)} #rSec i.g{border-color:#38D96B;color:#a8f5c1;background:rgba(56,217,107,.14)} #rSec i.y{border-color:#FFD23F;color:#ffec99;background:rgba(255,210,63,.12)} #rSec i.old{opacity:.38}
   #rRC{position:absolute;left:50%;top:138px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px}
-  #rRC .m{font-size:16px;letter-spacing:.11em;background:rgba(10,12,16,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:6px 16px 5px;border:1px solid rgba(255,255,255,.1);border-left:5px solid #9aa0a8;border-radius:3px;white-space:nowrap;animation:rcin .22s ease-out;box-shadow:0 8px 22px rgba(0,0,0,.4)}
+  #rRC .m{font-size:16px;letter-spacing:.11em;background:rgba(10,12,16,.88);padding:6px 16px 5px;border:1px solid rgba(255,255,255,.1);border-left:5px solid #9aa0a8;border-radius:3px;white-space:nowrap;animation:rcin .22s ease-out;box-shadow:0 8px 22px rgba(0,0,0,.4)}
   #rRC .m b{font-size:10px;letter-spacing:.24em;color:rgba(244,244,242,.55);margin-right:12px} #rRC .y{border-left-color:#FFD23F} #rRC .r{border-left-color:#E10600} #rRC .p{border-left-color:#c056ff} #rRC .m.m{border-left-color:#ff4fd8} #rRC .b{border-left-color:#38bdf8}
   #rRC .bw{border-left-color:#fff;box-shadow:inset 5px 0 0 #000,0 8px 22px rgba(0,0,0,.4)}
   @keyframes rcin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   #rPos small.blue{color:#38bdf8}
-  #rMap{position:absolute;right:24px;bottom:24px;width:196px;height:196px;opacity:.94;background:rgba(10,12,16,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.09);border-radius:6px}
+  #rMap{position:absolute;right:24px;bottom:24px;width:196px;height:196px;opacity:.94;background:rgba(10,12,16,.63);border:1px solid rgba(255,255,255,.09);border-radius:6px}
   #rRadar{position:absolute;left:50%;bottom:178px;transform:translateX(-50%);width:132px;height:132px;opacity:0;transition:opacity .22s;pointer-events:none}
   #rRadar.on{opacity:1}
-  #rRadio{position:absolute;right:24px;top:222px;width:276px;background:linear-gradient(180deg,rgba(14,16,22,.9),rgba(8,10,14,.92));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-left:4px solid var(--hot);border-radius:4px;padding:9px 14px 10px;opacity:0;transform:translateX(14px);transition:opacity .25s,transform .25s;box-shadow:0 12px 28px rgba(0,0,0,.45)}
+  #rRadio{position:absolute;right:24px;top:222px;width:276px;background:linear-gradient(180deg,rgba(14,16,22,.9),rgba(8,10,14,.92));border:1px solid rgba(255,255,255,.12);border-left:4px solid var(--hot);border-radius:4px;padding:9px 14px 10px;opacity:0;transform:translateX(14px);transition:opacity .25s,transform .25s;box-shadow:0 12px 28px rgba(0,0,0,.45)}
   #rRadio.on{opacity:1;transform:none}
   #rRadio .rh{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:.22em;color:var(--gold);margin-bottom:5px}
   #rRadio .rw{display:flex;gap:3px;align-items:flex-end;height:12px}
@@ -571,6 +572,7 @@ window.FRRace = function (G) {
     clearTimeout(radioTimer); radioTimer = setTimeout(() => radioEl.classList.remove('on'), 4800);
   }
   const secEls = Array.from(hud.querySelectorAll('#rSec i')), rcEl = $('rRC');
+  function put(el, k, v) { const c = el._put || (el._put = {}); if (k === 'className' ? el.className !== v : c[k] !== v) { c[k] = v; el[k] = v; } }   // touch the page only when something changed: every write costs a new layout
   function showSector(s, t, col) { const e = secEls[s]; e.textContent = 'S' + (s + 1) + '  ' + t.toFixed(3); e.className = col; if (s === 0) { secEls[1].classList.add('old'); secEls[2].classList.add('old'); } }
   function rc(text, kind) {   // race control message (top centre), a few seconds each, three at most
     const d = document.createElement('div'); d.className = 'm ' + (kind || ''); d.innerHTML = '<b>RACE CONTROL</b>' + text; rcEl.prepend(d);
@@ -581,8 +583,8 @@ window.FRRace = function (G) {
   let towerT = 0, boardT = 0, lastTower = '';
   function updateTower(force) {
     const L = order(), lead = L[0], n = L.length, pi = L.findIndex((c) => c.pl);
-    posB.innerHTML = 'P' + (pi + 1) + '<i>/' + n + '</i>';
-    const lapShown = R.state === 'grid' ? 0 : clamp(P.lap, 1, R.laps); posL.textContent = R.state === 'grid' ? 'GRID  ·  ' + R.laps + ' LAPS' : P.finishT ? 'FINISHED' : 'LAP ' + lapShown + ' / ' + R.laps;
+    put(posB, 'innerHTML', 'P' + (pi + 1) + '<i>/' + n + '</i>');
+    const lapShown = R.state === 'grid' ? 0 : clamp(P.lap, 1, R.laps); put(posL, 'textContent', R.state === 'grid' ? 'GRID  ·  ' + R.laps + ' LAPS' : P.finishT ? 'FINISHED' : 'LAP ' + lapShown + ' / ' + R.laps);
     const html = '<div class="hd"><span>' + (R.showInt ? 'INTERVAL' : 'GAP TO LEADER') + '</span><span>[I]</span></div>' + L.map((c, i) => {
       const cmp = c.pl ? S.cmp : c.ai.cmp, col = (CMP[cmp] || CMP.M).col, inPit = c.pl ? S.inPit : c.ai.ps >= 2, fl = R.fl && (c.pl ? R.fl.c === P : R.fl.c === c.ai);
       const g = R.state === 'grid' ? '' : inPit && !c.fin ? 'PIT' : R.showInt && i > 0 ? intervalOf(c, L[i - 1], lead) : gapOf(c, lead);
@@ -714,8 +716,8 @@ window.FRRace = function (G) {
       const n = clamp(Math.floor(R.t - 0.6), 0, 5); if (n !== R.lights) { R.lights = n; drawLights(); if (n > 0) AUD.beep(440, 0.14, 0.24); }
       if (launchEl) {
         const rpm = S.rpm || 3800, opt = rpm >= 9500 && rpm <= 12800, hi = rpm > 12800;
-        launchEl.className = 'on' + (opt ? ' opt' : hi ? ' hi' : '');
-        launchEl.textContent = opt ? 'OPTIMAL LAUNCH RPM' : hi ? 'HIGH REVS · WHEELSPIN RISK' : 'HOLD THROTTLE · 10–12K OPTIMAL';
+        put(launchEl, 'className', 'on' + (opt ? ' opt' : hi ? ' hi' : ''));
+        put(launchEl, 'textContent', opt ? 'OPTIMAL LAUNCH RPM' : hi ? 'HIGH REVS · WHEELSPIN RISK' : 'HOLD THROTTLE · 10–12K OPTIMAL');
       }
       if (R.t >= R.outAt) {
         if (launchEl) launchEl.className = '';
@@ -735,8 +737,8 @@ window.FRRace = function (G) {
         P.offT = S.pastLimit && S.vf > 12 ? (P.offT || 0) + dt : 0;
         if (P.offT > TL.hold && !P.lapDel) { P.lapDel = true; rc('QUALIFYING LAP DELETED  ·  TRACK LIMITS', 'r'); AUD.beep(440, 0.25); }
       }
-      posB.innerHTML = 'Q<i>1</i>'; posL.textContent = R.qualiPhase === 0 ? 'OUT LAP · CROSS LINE' : 'FLYING LAP · ' + fmt(R.t - P.lapStart);
-      posS.textContent = P.lapDel ? 'LAP DELETED' : 'SOFT · FULL ERS';
+      put(posB, 'innerHTML', 'Q<i>1</i>'); put(posL, 'textContent', R.qualiPhase === 0 ? 'OUT LAP · CROSS LINE' : 'FLYING LAP · ' + fmt(R.t - P.lapStart));
+      put(posS, 'textContent', P.lapDel ? 'LAP DELETED' : 'SOFT · FULL ERS');
       if (tower.innerHTML !== '') tower.innerHTML = '';
       if (R.state === 'done' && !R.results && (R.doneT += dt) > 1.2) showResults();
       return;
@@ -795,7 +797,7 @@ window.FRRace = function (G) {
     collide();
     ais.forEach((ai) => { if (ai.on) render(ai, dt); });
     if ((towerT += dt) > 0.25) { towerT = 0; updateTower(); }
-    posS.textContent = R.vsc > 0 ? 'VSC · 135 KM/H' : R.blue ? 'BLUE FLAG' : S.otm ? 'OVERTAKE MODE' : R.draft > 0.25 ? 'SLIPSTREAM' : ''; posS.classList.toggle('blue', !!R.blue);
+    put(posS, 'textContent', R.vsc > 0 ? 'VSC · 135 KM/H' : R.blue ? 'BLUE FLAG' : S.otm ? 'OVERTAKE MODE' : R.draft > 0.25 ? 'SLIPSTREAM' : ''); posS.classList.toggle('blue', !!R.blue);
     if (R.state === 'run' && R.leaderT && ais.every((a) => !a.on || a.finishT)) {   // everyone else is in: 30 s to get to the line, then you're out
       if (!R.allT) { R.allT = R.t; toast('30 SECONDS TO TAKE THE FLAG'); }
       if (R.t - R.allT > 30) { P.dnf = true; P.finishT = R.t; R.state = 'done'; R.doneT = 2.4; toast('RACE OVER'); }
@@ -844,7 +846,7 @@ window.FRRace = function (G) {
 
   return {
     get state() { return R.state; }, get twoCompounds() { return twoCompounds(); }, get hold() { return R.hold; }, get draft() { return R.state === 'run' ? R.draft : 0; }, get dirty() { return R.state === 'run' ? R.dirty || 0 : 0; }, get racing() { return R.state !== 'off'; }, get results() { return R.results; }, get vsc() { return R.vsc; },
-    SET, ais, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, refreshSetup: () => syncs.forEach((f) => f()), count: ROSTER.length, bootCount: LITE ? Math.min(ROSTER.length, SET.ai) : ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune, openChamp, radio,
+    SET, ais, wheels, ROSTER, LD, LK, SL, P, R, buildCar, setupPanel, lapTime, accel, DIFF, get REF() { return REF; }, refreshSetup: () => syncs.forEach((f) => f()), count: ROSTER.length, bootCount: LITE ? Math.min(ROSTER.length, SET.ai) : ROSTER.length, configure, setupGrid, stop, update, frameIdle, key, recover, order, profile, tune, openChamp, radio,
     startLights() { if (R.state === 'grid') { R.t = 0; } },
   };
 };

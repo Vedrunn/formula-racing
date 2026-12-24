@@ -45,7 +45,7 @@ An arcade single-seater racing game that runs in the browser (Three.js, no build
 | T | Choose the circuit |
 | G | Garage: stats and livery |
 | F | Open field: runway, ramps, boost |
-| Q | Graphics quality |
+| Q | Graphics quality: ULTRA, HIGH, MEDIUM, LOW (the game picks one by itself until you press this) |
 | L | Racing line on / off (pale = flat out, yellow = lift, red = brake; it follows your speed: the faster you are for the corner ahead, the earlier and the redder it gets) |
 | H | Driving aids: off / low / high (steering help and auto-braking, and they move over for other cars; hold the throttle on high for a clean, steady lap; assisted laps never count as records) |
 
@@ -58,6 +58,12 @@ Play in landscape. Touch devices get on-screen controls: drag in the left half t
 Phones default to driving aids ON (high); the race setup has an ASSISTED / NOT ASSISTED step and the pause menu has the off / low / high choice. The racing line is on for everyone (button on phones, `L` on desktop).
 
 Phones start in a lighter profile (smaller textures and shadows, no MSAA, fewer rivals built up front, open field built on first use). If a browser ever kills the page while loading, the next load starts in an even lighter profile automatically. URL switches: `?lite` / `?lite=2` force the light profiles, `?full` forces the desktop one, `?touch` shows the touch controls on a desktop (for testing).
+
+## Graphics and speed
+
+The game draws only what is in front of the camera, and skips scenery, trees and cars hidden behind something else (`src/cull.js`). Still scenery is joined into a few big pieces at load (`src/batch.js`). The quality level is chosen from a short measurement at load and then follows the graphics card; pressing `Q` puts you in charge. `?q=ultra`, `?q=high`, `?q=medium` or `?q=low` locks a level from the address bar. On a fast screen (above 80 Hz) the automatic choice favours smoothness over detail.
+
+Once the big ground pictures are on the graphics card their originals are freed, so a new one must be marked with `once()` only if it is never painted again. Panels over the running game use a plain dark background, because a blurred one costs time in every frame.
 
 ## Run locally
 

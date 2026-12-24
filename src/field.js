@@ -4,7 +4,7 @@
 // The game asks it for: ground height, surface, boost pads, speed traps, the list of knockable props, and animates it with update().
 window.FRField = function (E) {
   'use strict';
-  const { T, scene, rnd, clamp, lerp, mkCanvas, finish, roadMat, macroVar, normalFromCanvas, AN } = E, MAXT = E.maxTex || 4096, PI = Math.PI, C = E.center;
+  const { T, scene, rnd, clamp, lerp, mkCanvas, finish, once, roadMat, macroVar, normalFromCanvas, AN } = E, MAXT = E.maxTex || 4096, PI = Math.PI, C = E.center;
   const root = new T.Group(); root.position.set(C.x, 0, C.z); root.visible = false; scene.add(root);
   const R_FENCE = 730, RW_LEN = 1040, RW_W = 40;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -72,7 +72,7 @@ window.FRField = function (E) {
     for (let i = 0; i < 420; i++) { x.fillStyle = `rgba(60,42,22,${rnd(0.2, 0.5)})`; x.fillRect(rnd(0, S2), rnd(0, S2), rnd(1.5, 4), rnd(1.5, 4)); }
     return c;
   })();
-  const grassBase = finish(grassCv), grassTexAt = (rep) => { const t = grassBase.clone(); t.needsUpdate = true; t.repeat.set(rep, rep); return t; };
+  const grassBase = once(finish(grassCv)), grassTexAt = (rep) => { const t = grassBase.clone(); t.needsUpdate = true; t.repeat.set(rep, rep); return t; };
   const grassNrm = (() => { const nc = mkCanvas(2048, 2048); nc.getContext('2d').drawImage(grassCv, 0, 0, 2048, 2048); return normalFromCanvas(nc, 0.9); })();
 
   // ---------------------------------------------------------------- ground: tiled grass x a big mask (mown stripes, worn dirt, rough patches)
@@ -89,7 +89,7 @@ window.FRField = function (E) {
     blob(SKID.x, SKID.z, 62, 62, '255,200,140', 0.3);                                                                                                               // worn ground round the skid pad
     for (const z of [-36, 36]) { mx.fillStyle = 'rgba(255,205,150,0.22)'; mx.fillRect(px(-540), px(z) - 6, px(540) - px(-540), 12); }                               // trodden verges along the runway
     
-    const mask = new T.CanvasTexture(mc); mask.wrapS = mask.wrapT = T.ClampToEdgeWrapping; mask.anisotropy = AN;
+    const mask = once(new T.CanvasTexture(mc)); mask.wrapS = mask.wrapT = T.ClampToEdgeWrapping; mask.anisotropy = AN;
     const tile = grassTexAt(span / 9); grassNrm.repeat.set(span / 9, span / 9);
     const mat = new T.MeshStandardMaterial(Object.assign({ map: tile, normalMap: grassNrm, normalScale: new T.Vector2(0.7, 0.7), color: new T.Color(1.15, 1.1, 0.95), roughness: 1, metalness: 0 }, po(4)));
     macroVar(mat, 0.012, 0.82, 1.18, 0.0, 0.18, 0.03);
@@ -120,13 +120,13 @@ window.FRField = function (E) {
     x.save(); x.font = `800 ${Math.round(9 * (H / RW_W))}px "Montserrat", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.translate(X(RW_LEN / 2 - 48), Z(0)); x.rotate(-PI / 2); x.fillText('27', 0, 0); x.restore();
     TRAPS.forEach((t) => { x.fillStyle = '#f2efe6'; x.fillRect(X(t.x) - 0.3 * mpx, 0, 0.6 * mpx, H); x.fillStyle = '#e8501a'; x.fillRect(X(t.x) - 0.3 * mpx, 0, 0.6 * mpx, 12 * K); });                  // speed-trap lines
     x.fillStyle = 'rgba(0,0,0,0.38)'; for (let i = 0; i < 90; i++) x.fillRect(rnd(0, W), Z(rnd(-6, 6)), rnd(80, 600) * K, rnd(1.5, 4) * K);                                              // rubber from launches
-    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = AN;
+    const t = once(new T.CanvasTexture(c)); t.encoding = T.sRGBEncoding; t.anisotropy = AN;
     const mk = new T.Mesh(new T.PlaneGeometry(RW_LEN, RW_W).rotateX(-PI / 2), new T.MeshPhysicalMaterial(Object.assign({ map: t, transparent: true, roughness: 0.5, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.25, depthWrite: false }, po(9)))); mk.position.y = 0.01; mk.receiveShadow = true; root.add(mk);
     // skid-pad ring lines
     const lc = mkCanvas(2048, 2048), lx = lc.getContext('2d'); lx.translate(1024, 1024); lx.strokeStyle = '#f2efe6'; lx.lineWidth = 14; const sc = 1024 / (SKID.r1 + 2);
     for (const r of [SKID.r0 + 1.2, SKID.r1 - 1.2]) { lx.beginPath(); lx.arc(0, 0, r * sc, 0, PI * 2); lx.stroke(); }
     lx.setLineDash([72, 104]); lx.lineWidth = 12; lx.beginPath(); lx.arc(0, 0, ((SKID.r0 + SKID.r1) / 2) * sc, 0, PI * 2); lx.stroke();
-    const lt = new T.CanvasTexture(lc); lt.encoding = T.sRGBEncoding; lt.anisotropy = AN;
+    const lt = once(new T.CanvasTexture(lc)); lt.encoding = T.sRGBEncoding; lt.anisotropy = AN;
     const ring = new T.Mesh(new T.PlaneGeometry((SKID.r1 + 2) * 2, (SKID.r1 + 2) * 2).rotateX(-PI / 2), new T.MeshPhysicalMaterial(Object.assign({ map: lt, transparent: true, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.25, depthWrite: false }, po(9)))); ring.position.set(SKID.x, 0.01, SKID.z); root.add(ring);
   }
 

@@ -45,7 +45,9 @@ window.FRSky = function (T, sunDir, fogColor, renderer, look) {
       }`,
   });
   const geo = new T.SphereGeometry(1000, 48, 28);
-  const dome = new T.Mesh(geo, material); dome.renderOrder = -1000; dome.frustumCulled = false;
+  // drawn after everything solid, at the far end of the depth range: only where the sky really shows (the cloud shader is the most expensive one on the screen)
+  const domeMat = material.clone(); domeMat.uniforms = uniforms; domeMat.depthTest = true; domeMat.vertexShader = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.9999999; }';
+  const dome = new T.Mesh(geo, domeMat); dome.renderOrder = 1000; dome.frustumCulled = false;
   const envScene = new T.Scene(); envScene.add(new T.Mesh(geo, material));
   const bake = () => { const pmrem = new T.PMREMGenerator(renderer), env = pmrem.fromScene(envScene, 0.02, 0.5, 1500); pmrem.dispose(); return env.texture; };
   const dryEnv = bake(), dryFog = uniforms.uFog.value.clone(); let rainEnv = null;

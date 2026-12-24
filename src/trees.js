@@ -178,41 +178,60 @@
     const HSL = { oak: [[0.2, 0.31], [0.3, 0.46], [0.42, 0.68]], poplar: [[0.2, 0.28], [0.28, 0.46], [0.5, 0.74]], spruce: [[0.3, 0.38], [0.28, 0.44], [0.5, 0.74]], bush: [[0.2, 0.32], [0.28, 0.46], [0.42, 0.7]] };   // tint ranges (instance colour multiplies the baked greens)
 
     HSL.palm = [[0.2, 0.27], [0.24, 0.38], [0.55, 0.78]]; Object.assign(HSL, ENV.treeHSL || {});   // a place can re-tint its trees (dry scrub, dark pines)
-    // ---------------------------------------------------------------- planting: trees go into chunks; each chunk keeps hi + lo meshes per kind variant sharing one instance buffer
-    const CH = 160, chunks = new Map(); let total = 0; const tmpM = new T.Matrix4(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(), tmpP = new T.Vector3(), tmpS = new T.Vector3(), tmpC = new T.Color(), frustum = new T.Frustum(), pv = new T.Matrix4(), sph = new T.Sphere();
-    function plant(list, parent, world) { // list of { kind, x, y, z, s, r }; world: only drawn while that world is active (the open field)
-      const buckets = new Map(); list.forEach((o) => { const v = (o.v || 0) % GEO[o.kind].length, key = Math.floor(o.x / CH) + ',' + Math.floor(o.z / CH) + ',' + o.kind + ',' + v; let b = buckets.get(key); if (!b) buckets.set(key, (b = { kind: o.kind, v, items: [], cx: Math.floor(o.x / CH), cz: Math.floor(o.z / CH) })); b.items.push(o); });
-      buckets.forEach((b) => {
-        const vars = GEO[b.kind], vi = b.v % vars.length, g = vars[vi], n = b.items.length;
-        const mk = (geo, mat, cast) => { const m = new T.InstancedMesh(geo, mat, n); m.frustumCulled = false; return m; };
-        const hiL = mk(g.hi.leaves, MAT[b.kind]), hiW = mk(g.hi.wood, barkMat), loL = mk(g.lo.leaves, MAT[b.kind]), loW = mk(g.lo.wood, barkMat);
-        let sx = 0, sz = 0;
-        b.items.forEach((o, i) => {
-          const s = o.s || 1, tilt = (Math.random() - 0.5) * 0.05; tmpE.set(tilt, o.r || 0, tilt * 0.7); tmpQ.setFromEuler(tmpE); tmpP.set(o.x, o.y - 0.1, o.z); tmpS.set(s * (0.9 + Math.random() * 0.25), s * (0.92 + Math.random() * 0.2), s * (0.9 + Math.random() * 0.25)); tmpM.compose(tmpP, tmpQ, tmpS);
-          hiL.setMatrixAt(i, tmpM); hiW.setMatrixAt(i, tmpM); const h = HSL[b.kind]; tmpC.setHSL(h[0][0] + Math.random() * (h[0][1] - h[0][0]), h[1][0] + Math.random() * (h[1][1] - h[1][0]), h[2][0] + Math.random() * (h[2][1] - h[2][0]));
-          if (b.kind !== 'spruce' && b.kind !== 'palm' && Math.random() < 0.07) tmpC.setHSL(0.1 + Math.random() * 0.05, 0.55, 0.62);   // the odd yellowing tree
-          hiL.setColorAt(i, tmpC); sx += o.x; sz += o.z;
-        });
-        loL.instanceMatrix = hiL.instanceMatrix; loW.instanceMatrix = hiW.instanceMatrix; loL.instanceColor = hiL.instanceColor;   // share the buffers
-        hiL.instanceMatrix.needsUpdate = true; hiL.instanceColor.needsUpdate = true; hiW.instanceMatrix.needsUpdate = true;
-        let rad = 0; const cx = sx / n, cz = sz / n; b.items.forEach((o) => { rad = Math.max(rad, Math.hypot(o.x - cx, o.z - cz)); });
-        const grp = new T.Group(); [hiL, hiW, loL, loW].forEach((m) => { m.castShadow = false; m.receiveShadow = false; grp.add(m); }); (parent || scene).add(grp);
-        chunks.set(b, { grp, world, hiL, hiW, loL, loW, cx, cz, rad: rad + 14, cy: b.items[0].y + 6 }); total += n;
+    // ---------------------------------------------------------------- planting: every tree is a row in its chunk's list; what is drawn is ONE instanced mesh per kind, variant and
+    // detail level, refilled with the trees that are in view. A handful of draws for the whole forest instead of four per chunk, and the detail is chosen tree by tree.
+    const CH = 80, chunks = new Map(), pools = new Map(), LITE = c.lite | 0; let total = 0; const tmpM = new T.Matrix4(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(), tmpP = new T.Vector3(), tmpS = new T.Vector3(), tmpC = new T.Color(), frustum = new T.Frustum(), pv = new T.Matrix4(), sph = new T.Sphere();
+    const LODS = [['hi', true], ['hi', false], ['lo', false]];   // detailed + casting a shadow, detailed, light
+    function pool(kind, v, world) {
+      const key = kind + v + (world || ''); let p = pools.get(key); if (!p) pools.set(key, (p = { kind, v, world, n: 0, cap: 0, trees: [], sets: null })); return p;
+    }
+    function allocPool(p) {   // (re)build the meshes for the number of trees the pool can hold
+      if (p.sets) p.sets.forEach((s) => { scene.remove(s.L, s.W); s.L.dispose(); s.W.dispose(); });
+      const g = GEO[p.kind][p.v], n = (p.cap = p.trees.length);
+      p.sets = LODS.map(([lod, cast]) => {
+        const mk = (geo, mat) => { const m = new T.InstancedMesh(geo, mat, 0); m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = cast; m.receiveShadow = false; m.visible = false; m.userData.dyn = true; return m; };
+        const L = mk(g[lod].leaves, MAT[p.kind]), W = mk(g[lod].wood, barkMat);
+        L.instanceMatrix = W.instanceMatrix = new T.InstancedBufferAttribute(new Float32Array(n * 16), 16).setUsage(T.DynamicDrawUsage); L.instanceColor = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(T.DynamicDrawUsage);
+        scene.add(L, W); return { L, W, ids: new Int32Array(n), n: 0, k: 0, dirty: false };
       });
     }
-    // per frame: frustum + distance test per chunk, detail by distance, shadows only close to the car (the sun's shadow box is ~40 m)
-    const stats = { drawn: 0, hi: 0, lo: 0 };
+    function plant(list, parent, world) { // list of { kind, x, y, z, s, r } in world coordinates; world: only drawn while that world is active (the open field)
+      const touched = new Set();
+      list.forEach((o) => {
+        const v = (o.v || 0) % GEO[o.kind].length, p = pool(o.kind, v, world), s = o.s || 1, tilt = (Math.random() - 0.5) * 0.05, t = { x: o.x, y: o.y, z: o.z, m: new Float32Array(16), c: new Float32Array(3), p, id: p.trees.length };
+        tmpE.set(tilt, o.r || 0, tilt * 0.7); tmpQ.setFromEuler(tmpE); tmpP.set(o.x, o.y - 0.1, o.z); tmpS.set(s * (0.9 + Math.random() * 0.25), s * (0.92 + Math.random() * 0.2), s * (0.9 + Math.random() * 0.25)); tmpM.compose(tmpP, tmpQ, tmpS).toArray(t.m);
+        const h = HSL[o.kind]; tmpC.setHSL(h[0][0] + Math.random() * (h[0][1] - h[0][0]), h[1][0] + Math.random() * (h[1][1] - h[1][0]), h[2][0] + Math.random() * (h[2][1] - h[2][0]));
+        if (o.kind !== 'spruce' && o.kind !== 'palm' && Math.random() < 0.07) tmpC.setHSL(0.1 + Math.random() * 0.05, 0.55, 0.62);   // the odd yellowing tree
+        tmpC.toArray(t.c); { const g = GEO[o.kind][v].hi.leaves; if (!g.boundingBox) g.computeBoundingBox(); t.top = o.y + g.boundingBox.max.y * tmpS.y; } p.trees.push(t); touched.add(p);
+        const key = Math.floor(o.x / CH) + ',' + Math.floor(o.z / CH) + (world || ''); let ch = chunks.get(key); if (!ch) chunks.set(key, (ch = { world, trees: [], cx: (Math.floor(o.x / CH) + 0.5) * CH, cz: (Math.floor(o.z / CH) + 0.5) * CH, cy: o.y + 6, y0: o.y, y1: o.y, top: o.y, rad: CH * 0.71 + 14 }));
+        ch.trees.push(t); ch.top = Math.max(ch.top, t.top); ch.y0 = Math.min(ch.y0, o.y); ch.y1 = Math.max(ch.y1, o.y); ch.cy = (ch.y0 + ch.y1) / 2 + 6; ch.rad = CH * 0.71 + 14 + (ch.y1 - ch.y0) / 2; total++;
+      });
+      touched.forEach(allocPool);
+    }
+    // per frame: frustum + distance test per chunk, detail and shadow per tree (shadows only where the sun's shadow box reaches). Buffers are refilled only when the selection changed.
+    const stats = { drawn: 0, hi: 0, lo: 0 }, NEAR = LITE ? 55 : 125;
+    function put(p, l, id) { const s = p.sets[l]; if (s.k >= s.n || s.ids[s.k] !== id) { s.dirty = true; s.ids[s.k] = id; } s.k++; }
     function update(camera, t, car, world, shx, force) {   // force = number of chunks to show with both LODs and shadows regardless of distance (loading-screen warm-up)
       TIME.value = t; camera.updateMatrixWorld(); pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pv); stats.drawn = stats.hi = stats.lo = 0;
+      const px = camera.position.x, pz = camera.position.z, sr = (shx || 40) * 1.45 + 14, sr2 = sr * sr, near2 = NEAR * NEAR;
+      pools.forEach((p) => p.sets.forEach((s) => { s.k = 0; s.dirty = false; }));
       chunks.forEach((ch) => {
-        const vis = ch.grp.parent && ch.grp.parent.visible !== false && (!ch.world || ch.world === world); if (!vis) { ch.hiL.visible = ch.hiW.visible = ch.loL.visible = ch.loW.visible = false; return; }
-        if (force > 0) { force--; ch.hiL.visible = ch.hiW.visible = ch.loL.visible = ch.loW.visible = true; ch.hiL.castShadow = ch.hiW.castShadow = true; stats.drawn++; return; }
-        const dx = ch.cx - camera.position.x, dz = ch.cz - camera.position.z, d = Math.hypot(dx, dz); sph.center.set(ch.cx, ch.cy, ch.cz); sph.radius = ch.rad + 8;
-        const inView = d < ch.rad + 40 || frustum.intersectsSphere(sph), near = d < ch.rad + 150, far = d < 900 + ch.rad;
-        const show = inView && far, hiOn = show && near; ch.hiL.visible = ch.hiW.visible = hiOn; ch.loL.visible = ch.loW.visible = show && !near;
-        const cd = car ? Math.hypot(ch.cx - car.x, ch.cz - car.z) : 1e9, cast = hiOn && cd < ch.rad + (shx || 40) * 1.7; ch.hiL.castShadow = ch.hiW.castShadow = cast;
-        if (show) { stats.drawn++; if (hiOn) stats.hi++; else stats.lo++; }
+        if (ch.world && ch.world !== world) return;
+        if (force > 0) { force--; stats.drawn++; ch.trees.forEach((o) => { for (let l = 0; l < 3; l++) put(o.p, l, o.id); }); return; }
+        const d = Math.hypot(ch.cx - px, ch.cz - pz); if (d > 900 + ch.rad) return; sph.center.set(ch.cx, ch.cy, ch.cz); sph.radius = ch.rad;
+        const seen = d < ch.rad || frustum.intersectsSphere(sph), casts = car && Math.hypot(ch.cx - car.x, ch.cz - car.z) < sr + ch.rad; if ((!seen || ch.occ) && !casts) return;   // a tree behind the camera can still throw its shadow into view
+        stats.drawn++; const T0 = ch.trees;
+        for (let i = 0; i < T0.length; i++) {
+          const o = T0[i]; if (casts) { const ax = o.x - car.x, az = o.z - car.z; if (ax * ax + az * az < sr2) { put(o.p, 0, o.id); stats.hi++; continue; } }
+          if (!seen || ch.occ) continue; const bx = o.x - px, bz = o.z - pz; if (bx * bx + bz * bz < near2) { put(o.p, 1, o.id); stats.hi++; } else { put(o.p, 2, o.id); stats.lo++; }
+        }
       });
+      pools.forEach((p) => p.sets.forEach((s) => {
+        if (s.dirty || s.k !== s.n) {
+          s.n = s.k; const M = s.L.instanceMatrix, C = s.L.instanceColor; if (s.dirty) { for (let i = 0; i < s.n; i++) { const o = p.trees[s.ids[i]]; M.array.set(o.m, i * 16); C.array.set(o.c, i * 3); } M.updateRange.count = s.n * 16; C.updateRange.count = s.n * 3; M.needsUpdate = C.needsUpdate = true; }
+          s.L.count = s.W.count = s.n; s.L.visible = s.W.visible = s.n > 0;
+        }
+      }));
     }
     return { plant, update, stats, get count() { return total; }, chunks, KINDS: Object.keys(KINDS) };
   };

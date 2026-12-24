@@ -132,8 +132,8 @@
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
 
   // ---- rim cover disc (dished), planar uv
-  function discGeo(R, dome) {
-    const nr = 12, ns = 96, pos = [], uv = [], idx = [];
+  function discGeo(R, dome, light) {
+    const nr = light ? 5 : 12, ns = light ? 40 : 96, pos = [], uv = [], idx = [];
     pos.push(0, 0, dome); uv.push(0.5, 0.5);
     for (let i = 1; i <= nr; i++) { const r = (i / nr) * R, z = dome * (1 - Math.pow(i / nr, 2)); for (let j = 0; j < ns; j++) { const a = (j / ns) * PI * 2; pos.push(r * Math.cos(a), r * Math.sin(a), z); uv.push(0.5 + 0.5 * (r / R) * Math.cos(a), 0.5 + 0.5 * (r / R) * Math.sin(a)); } }
     for (let j = 0; j < ns; j++) idx.push(0, 1 + j, 1 + ((j + 1) % ns));
@@ -146,9 +146,9 @@
     const neg = half.map((p) => [p[0] * R, -p[1] * w]), posi = half.slice().reverse().map((p) => [p[0] * R, p[1] * w]); return neg.concat(posi);
   };
   const tyreCache = {};
-  function tyreGeo(R, w) {
-    const k = R + '_' + w; if (tyreCache[k]) return tyreCache[k];
-    const g = new T.LatheGeometry(TYRE_PTS(R, w).map((p) => new T.Vector2(p[0], p[1])), 128); g.rotateX(PI / 2); g.computeVertexNormals(); return (tyreCache[k] = g);
+  function tyreGeo(R, w, segs) {
+    const k = R + '_' + w + '_' + (segs || 128); if (tyreCache[k]) return tyreCache[k];
+    const g = new T.LatheGeometry(TYRE_PTS(R, w).map((p) => new T.Vector2(p[0], p[1])), segs || 128); g.rotateX(PI / 2); g.computeVertexNormals(); return (tyreCache[k] = g);
   }
 
   // ================= textures =================
@@ -438,17 +438,19 @@ float flakeAmt = 0.0;`).replace('#include <roughnessmap_fragment>', `#include <r
       const sc = new T.BoxGeometry(wh.r * 0.55, 0.05, 0.1); sc.translate(front ? wh.r * 0.62 : -wh.r * 0.55, wh.r * 0.2, -(wh.w / 2 + 0.03));
       return (ductGeo[k] = merge([[dr], [dcap], [sc]]));
     };
-    const wheels = [], dgc = {}; const discGeoCached = (R) => dgc[R] || (dgc[R] = discGeo(R, 0.035));
+    const wheels = [], dgc = (W.rimCache = W.rimCache || {}), light = !!opts.light;   // rivals: 52-sided tyres and lighter rims (a third of the triangles), drawn together by src/batch.js
+    const rimGeo = (R, w) => { const k = R + '_' + w + light; if (dgc[k]) return dgc[k]; const off = w / 2 - 0.058, d = discGeo(R, 0.035, light); return (dgc[k] = merge([[d, M4(0, 0, off)], [d, M4(0, 0, -off, 0, PI, 0)]])); };   // both faces of the wheel in one mesh
     if (!brakeRotorGeo) brakeRotorGeo = new T.RingGeometry(0.11, 0.195, 28);
     [[Wf, 1], [Wr, 0]].forEach(([wh, front]) => [1, -1].forEach((sd) => {
       const pivot = new T.Group(), spin = new T.Group(); pivot.position.set(wh.x, wh.r, wh.z * sd); pivot.add(spin); body.add(pivot);
-      const ty = new T.Mesh(tyreGeo(wh.r, wh.w), M.tyre); ty.castShadow = ty.receiveShadow = true; spin.add(ty);
-      [1, -1].forEach((fs) => { const d = new T.Mesh(discGeoCached(wh.r * 0.635), M.rim); d.position.z = fs * (wh.w / 2 - 0.058); if (fs < 0) d.rotation.y = PI; d.castShadow = true; spin.add(d); });
+      const ty = new T.Mesh(tyreGeo(wh.r, wh.w, light ? 52 : 128), M.tyre); ty.castShadow = ty.receiveShadow = true; spin.add(ty);
+      const rim = new T.Mesh(rimGeo(wh.r * 0.635, wh.w), M.rim); spin.add(rim);
       const dm = new T.Mesh(duct(wh, front), M.carbon); dm.scale.z = sd; dm.castShadow = true; pivot.add(dm);
       const bg = new T.Mesh(brakeRotorGeo, M.brakeGlow); bg.position.z = -sd * (wh.w * 0.52); bg.visible = false; pivot.add(bg);
-      wheels.push({ pivot, spin, brake: bg, r: wh.r, front: !!front, sd });
+      wheels.push({ ty, rim, duct: dm, pivot, spin, brake: bg, r: wh.r, front: !!front, sd });
     }));
     root.traverse((o) => { if (o.isMesh && o.material !== M.led && o.material !== M.ledp && o.material !== M.exh && o.material !== M.brakeGlow) { o.castShadow = true; o.receiveShadow = true; } });
+    wheels.forEach((w) => { w.duct.castShadow = false; });   // hidden behind the tyre: its shadow never shows
     // FR: paint finish presets, switched live by the garage (no shader recompile: flake is a uniform)
     const FINISH = { gloss: { rough: 0.3, coat: 1, cr: 0.05, flake: 1, wrough: 0.32 }, satin: { rough: 0.5, coat: 0.35, cr: 0.35, flake: 0.55, wrough: 0.5 }, matte: { rough: 0.88, coat: 0.02, cr: 0.6, flake: 0.0, wrough: 0.9 } };   // coat stays >0 so the clearcoat shader define never changes
     const setFinish = (name) => {

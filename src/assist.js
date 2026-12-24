@@ -129,7 +129,7 @@ window.FRAssist = function (G) {
   for (let k = 0; k < K - 1; k++) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage)); geo.setAttribute('color', new T.BufferAttribute(col, 4).setUsage(T.DynamicDrawUsage)); geo.setIndex(idx);
   const mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const mesh = new T.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; scene.add(mesh);
+  const mesh = new T.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false; mesh.userData.dyn = true; scene.add(mesh);
   const U = new Float32Array(K);   // colour demand per drawn sample
   const W0 = [0.93, 0.95, 1.0], Y0 = [1.0, 0.87, 0.42], R0 = [1.0, 0.4, 0.36];   // pale on purpose: soft white = flat out, pastel yellow = lift / light braking, pastel red = brake hard
   const mix = (a, b, f, o) => { o[0] = a[0] + (b[0] - a[0]) * f; o[1] = a[1] + (b[1] - a[1]) * f; o[2] = a[2] + (b[2] - a[2]) * f; }, c3 = [0, 0, 0];
@@ -154,7 +154,7 @@ window.FRAssist = function (G) {
       const u = U[k];
       if (u < 0.5) mix(W0, Y0, u * 2, c3); else mix(Y0, R0, (u - 0.5) * 2, c3);
       const al = 0.34 + 0.26 * u;   // and the stronger the demand, the stronger the line
-      const fade = Math.min(1, k / 3) * Math.min(1, (K - 1 - k) / 30), q = k * 8;
+      const fade = clamp((k - BACK - 1) / 3, 0, 1) * Math.min(1, (K - 1 - k) / 30), q = k * 8;   // it starts at the nose: drawn over the road, it would also show on the car's floor
       col[q] = col[q + 4] = c3[0]; col[q + 1] = col[q + 5] = c3[1]; col[q + 2] = col[q + 6] = c3[2]; col[q + 3] = col[q + 7] = al * fade;
     }
     geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;

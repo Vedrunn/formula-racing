@@ -45,7 +45,7 @@
   await stage(0.01, 'Starting the renderer');
   // ------------------------------------------------------------------ renderer / scene
   const canvas = $('gl');
-  const renderer = new T.WebGLRenderer({ canvas, antialias: !LITE, powerPreference: 'high-performance' });   // the scene is drawn into the HDR target: the canvas itself never needs MSAA
+  const renderer = new T.WebGLRenderer({ canvas, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });   // the scene is drawn into the HDR target: the canvas itself never needs MSAA
   // phones: if the browser takes the GL context away (out of graphics memory) say so on screen instead of a frozen / black page
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!document.body.classList.contains('ready')) LOAD.fail('The browser ran out of graphics memory. Close other tabs and reload: the game will start in a lighter mode.'); else toast('GRAPHICS RESET: RELOAD THE PAGE'); });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -57,7 +57,7 @@
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(60, 1, 0.25, 2000); // near 0.25 keeps depth precision good enough that the road never z-fights with the grass
-  const fxCanvas = $('fx'), fxc = fxCanvas.getContext('2d');
+
 
   // procedural golden-hour sky (HDR), also baked to a PMREM reflection environment; HDR post pipeline (bloom, ACES, dither)
   const CIR = window.FRCircuits.current, LOOK = CIR.look;   // the chosen circuit (src/circuits.js): layout, elevation, banking, bridge, scenery and mood
@@ -66,7 +66,7 @@
   scene.fog = new T.Fog(FOG_COL, LOOK.fog.near, LOOK.fog.far);
   const sky = window.FRSky(T, SUN_DIR, FOG_COL, renderer, LOOK.sky);
   scene.add(sky.dome); scene.environment = sky.envTexture;
-  const post = window.FRPost(renderer, T, { samples: LITE ? 0 : 4 });
+  const post = window.FRPost(renderer, T, { samples: LITE ? 0 : 4, depth: !LITE });
   const AN = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 
   // soft shadows: three's fixed 3x3 PCFSoft kernel is swapped for a 16-tap Vogel-disc PCF, rotated per pixel (interleaved gradient noise): smooth penumbrae, no stair-stepped edges
@@ -109,6 +109,9 @@
   // A small closed circuit: hand-placed control points -> closed centripetal Catmull-Rom -> resampled every ~2 m.
   // Road 15 m wide, grass run-off, panel walls at +-12 m from the centre line. Little decoration, a good flow of corners.
   const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  // Big pictures that are painted once and never again: warmUp() frees the canvas as soon as the graphics card has its copy (hundreds of MB; a full card makes Windows swap
+  // textures in and out during the race, and the game stands still for up to a second).
+  const PAINTED = new Set(), once = (t) => { PAINTED.add(t); return t; };
   function normalFromCanvas(src, strength) { // height (luminance) -> tangent-space normal map, wraps at the edges so it tiles
     if (LITE) window.FRLite.shrink(src);   // phones: the height source is cut to the texture budget first (fewer pixels to walk, smaller map)
     const w = src.width, h = src.height, px = src.getContext('2d').getImageData(0, 0, w, h).data, out = mkCanvas(w, h), ox = out.getContext('2d'), id = ox.createImageData(w, h), d = id.data;
@@ -117,7 +120,7 @@
       const dx = (g(x + 1, y) - g(x - 1, y)) * strength, dy = (g(x, y + 1) - g(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
       d[i] = (-dx / l * 0.5 + 0.5) * 255; d[i + 1] = (dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
     }
-    ox.putImageData(id, 0, 0); const t = new T.CanvasTexture(out); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = AN; return t;
+    ox.putImageData(id, 0, 0); const t = new T.CanvasTexture(out); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = AN; return once(t);
   }
   const finish = (c, srgb = true) => { const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; if (srgb) t.encoding = T.sRGBEncoding; t.anisotropy = AN; return t; };
   function asphaltCanvas() { // 4096 px = 9 m (2.2 mm/px): soft blotches, three low-contrast grain tiles, aggregate chips, hairline cracks. Smooth and clean rather than noisy.
@@ -326,7 +329,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     };
     mat.customProgramCacheKey = () => 'macro' + scale + lo + hi + rough + det + nd;
   }
-  const roadMat = new T.MeshPhysicalMaterial({ roughness: 0.84, metalness: 0, clearcoat: 0.2, clearcoatRoughness: 0.46, envMapIntensity: 1.1 }); { const ac = asphaltCanvas(); roadMat.map = finish(ac); const nc = mkCanvas(2048, 2048); nc.getContext('2d').drawImage(ac, 0, 0, 2048, 2048); roadMat.normalMap = normalFromCanvas(nc, 1.1); roadMat.normalScale.set(0.45, 0.45); macroVar(roadMat, 0.045, 0.83, 1.14, 0.08, 0.24, 0.05); }
+  const roadMat = new T.MeshPhysicalMaterial({ roughness: 0.84, metalness: 0, clearcoat: 0.2, clearcoatRoughness: 0.46, envMapIntensity: 1.1 }); { const ac = asphaltCanvas(); roadMat.map = once(finish(ac)); const nc = mkCanvas(2048, 2048); nc.getContext('2d').drawImage(ac, 0, 0, 2048, 2048); roadMat.normalMap = normalFromCanvas(nc, 1.1); roadMat.normalScale.set(0.45, 0.45); macroVar(roadMat, 0.045, 0.83, 1.14, 0.08, 0.24, 0.05); }
   const road = new T.Mesh(ribbonGeo(edge(-HALF, HALF), 0.0, (s) => [0, s / 9, (HALF * 2) / 9, s / 9]), roadMat); road.receiveShadow = true; scene.add(road);
   const lineMat = new T.MeshPhysicalMaterial({ color: 0xF3EEE2, roughness: 0.6, clearcoat: 0.25, clearcoatRoughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   [-1, 1].forEach((sd) => { const m = new T.Mesh(ribbonGeo(edge(sd * (HALF - 0.55), sd * (HALF - 0.25)), 0.012, () => [0, 0, 1, 1]), lineMat); m.receiveShadow = true; scene.add(m); });
@@ -442,6 +445,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     });
     const finishTyres = () => {
       tyreList.forEach((o) => { o.m.count = o.n; o.m.instanceMatrix.needsUpdate = true; if (o.m.instanceColor) o.m.instanceColor.needsUpdate = true; o.m.frustumCulled = false; scene.add(o.m); });
+      { const g = new T.LatheGeometry([[0.15, -0.17], [0.3, -0.13], [0.3, 0.13], [0.15, 0.17]].map((p) => new T.Vector2(p[0], p[1])), 8), n = g.attributes.position.count; g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(n * 3).fill(0.88), 3)); Object.assign(tyreList[0].m.userData, { far: g, farAt: 45 }); Object.assign(tyreList[1].m.userData, { far: null, farHide: 190 }); }   // src/batch.js: stacks far away use a 48-triangle tyre
       TRACKINFO.tyres = tyreList[0].n; TRACKINFO.tyrePaint = tyreList[1].n;
     };
     finishTyres();
@@ -585,7 +589,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       cols.push(cr, cg, cb);
     }
     geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
-    const gcv = ENV.ground ? groundCanvas(ENV.ground) : getPaddyCanvas(), gnm = ENV.ground ? normalFromCanvas(gcv, ENV.ground === 'snow' ? 1.4 : 1.0) : null, tm = new T.MeshStandardMaterial({ map: finish(gcv), normalMap: gnm, roughness: ENV.ground === 'snow' ? 0.72 : 1, metalness: 0, vertexColors: true }); tm.map.repeat.set(780, 780); if (gnm) gnm.repeat.set(780, 780); TERR_MAT = tm; macroVar(tm, 0.011, 0.8, 1.18, 0.0, 0.18, 0.03);
+    const gcv = ENV.ground ? groundCanvas(ENV.ground) : getPaddyCanvas(), gnm = ENV.ground ? normalFromCanvas(gcv, ENV.ground === 'snow' ? 1.4 : 1.0) : null, tm = new T.MeshStandardMaterial({ map: once(finish(gcv)), normalMap: gnm, roughness: ENV.ground === 'snow' ? 0.72 : 1, metalness: 0, vertexColors: true }); tm.map.repeat.set(780, 780); if (gnm) gnm.repeat.set(780, 780); TERR_MAT = tm; macroVar(tm, 0.011, 0.8, 1.18, 0.0, 0.18, 0.03);
     const terr = new T.Mesh(geo, tm); terr.position.set(0, -0.2, 100); terr.receiveShadow = true; scene.add(terr);
     { // the landscape patch: 6 m grid following ground(); biome-tinted grass, earthy/rocky cliff slopes, compacted gravel verge near barriers
       const ST = 6, nx = Math.round((ER.x1 - ER.x0) / ST), nz = Math.round((ER.z1 - ER.z0) / ST), fg = new T.PlaneGeometry(ER.x1 - ER.x0, ER.z1 - ER.z0, nx, nz); fg.rotateX(-PI / 2); fg.translate((ER.x0 + ER.x1) / 2, 0, (ER.z0 + ER.z1) / 2);
@@ -666,7 +670,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   await stage(0.37, 'Planting the trees');
   // ---- TREES (src/trees.js: leaf-card crowns, branched trunks, wind). Copses of mixed broadleaf along the circuit, spruce stands, poplar avenues, bushes at the verge,
   //      wooded hills in the distance and a scatter of singles; everything stands on ground().
-  const TREES = window.FRTrees({ T, scene, mkCanvas, finish, normalFromCanvas, AN, env: ENV });
+  const TREES = window.FRTrees({ T, scene, mkCanvas, finish, normalFromCanvas, AN, env: ENV, lite: LITE });
   {
     const list = [], inPatch = (x, z) => PATCHES.some((c) => Math.abs(x - c.x) < c.hw && Math.abs(z - c.z) < c.hh);
     const distTrack = (x, z) => { let d2 = 1e18; for (let i = 0; i < NS; i += 2) { const dx = x - TR[i].x, dz = z - TR[i].z; d2 = Math.min(d2, dx * dx + dz * dz); } return Math.sqrt(d2); };
@@ -981,7 +985,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     const body = new T.Mesh(new T.ConeGeometry(0.17, 0.55, 48), coneMat); body.position.y = 0.3; body.castShadow = true;
     const band = new T.Mesh(new T.CylinderGeometry(0.1, 0.125, 0.1, 48), bandMat); band.position.y = 0.3; band.castShadow = true;
     const base = new T.Mesh(new T.BoxGeometry(0.42, 0.04, 0.42), coneMat); base.position.y = 0.02; base.castShadow = true;
-    g.add(body, band, base); scene.add(g); return g;
+    g.add(body, band, base); g.userData.dyn = true; scene.add(g); return g;
   }
   const CONE_K = { rx: 2.9, rz: 1.2, rest: 0.17, drag: 0.985, vy: [3, 6], kind: 'cone' };
   for (let i = 0; i < CONES; i++) {
@@ -995,7 +999,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   let field = null, world = 'circuit';
   function ensureField() {
     if (field) return field;
-    field = window.FRField({ trees: TREES, T, scene, rnd, clamp, lerp, mkCanvas, finish, roadMat, macroVar, normalFromCanvas, AN, maxTex: renderer.capabilities.maxTextureSize, center: FIELD_C });
+    field = window.FRField({ trees: TREES, T, scene, rnd, clamp, lerp, mkCanvas, finish, once, roadMat, macroVar, normalFromCanvas, AN, maxTex: renderer.capabilities.maxTextureSize, center: FIELD_C });
     field.props.forEach((p) => {
       const K = Object.assign({ kind: p.kind }, field.KIND[p.kind]), m = field.makePropMesh(p.kind); m.position.set(p.x, p.y0, p.z);
       cones.push({ mesh: m, K, world: 'field', hx: p.x, hz: p.z, hy: p.y0, x: p.x, y: p.y0, z: p.z, vx: 0, vy: 0, vz: 0, state: 'up', av: new T.Vector3(), lieQ: new T.Quaternion(), t: 0 });
@@ -1128,7 +1132,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   const skGeo = new T.BufferGeometry();
   skGeo.setAttribute('position', new T.BufferAttribute(skPos, 3)); skGeo.setAttribute('color', new T.BufferAttribute(skCol, 4)); skGeo.setIndex(new T.BufferAttribute(skIdx, 1));
   const skMesh = new T.Mesh(skGeo, new T.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-  skMesh.frustumCulled = false; scene.add(skMesh);
+  skMesh.frustumCulled = false; skMesh.userData.dyn = true; scene.add(skMesh);
   let skN = 0; const skLast = [null, null, null, null];
   function skid(w, x, z, a, wy) {
     const last = skLast[w];
@@ -1639,6 +1643,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
   const thrBarEl = $('thrBar'), brkBarEl = $('brkBar'), ersPctEl = $('ersPct'), tyreTempEl = $('tyreTemp');
   let lastLap = '', lastDelta = '', lastTemp = -1;
   let lastSpd = -1, lastGear = '', lastLit = -1, lastTyre = -1, lastCmp = '', lastBat = -1, lastTyreMsg = ''; const tyreEl = $('tyres'), tyreV = $('tyreV'), tyreI = $('tyreI'), tyreS = $('tyreS'), tyreC = $('tyreC'), ersEl = $('ers'), ersI = $('ersI');
+  let lastTop = -1, deltaAt = 0;
   function hud() {
     const kmh = Math.round(Math.abs(S.vf) * 3.6); if (kmh !== lastSpd) { spdEl.textContent = kmh; lastSpd = kmh; }
     const g = S.vf < -0.5 ? 'R' : S.speed < 0.5 && !keys.up ? 'N' : String(S.gear); if (g !== lastGear) { gearEl.textContent = g; lastGear = g; }
@@ -1647,7 +1652,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     if (lit !== lastLit) { lightEls.forEach((b, i) => b.classList.toggle('on', i < lit)); lastLit = lit; }
     if (thrBarEl) thrBarEl.style.transform = 'scaleY(' + clamp(S.thrOut).toFixed(3) + ')';
     if (brkBarEl) brkBarEl.style.transform = 'scaleY(' + clamp(S.brkOut).toFixed(3) + ')';
-    topEl.textContent = Math.round(S.top);
+    { const v = Math.round(S.top); if (v !== lastTop) { lastTop = v; topEl.textContent = v; } }   // writing a text again, even the same one, makes the browser lay the panel out again
     if (world === 'circuit') {
       const tv = Math.round(S.tyres * 100);
       if (tv !== lastTyre) { lastTyre = tv; tyreV.textContent = tv; tyreI.style.transform = 'scaleX(' + (S.tyres).toFixed(3) + ')'; tyreEl.classList.toggle('warn', tv < 55 && tv >= 30); tyreEl.classList.toggle('bad', tv < 30); }
@@ -1660,7 +1665,7 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       const bt = Math.round(S.bat * 100); if (bt !== lastBat) { lastBat = bt; ersI.style.transform = 'scaleX(' + S.bat.toFixed(3) + ')'; if (ersPctEl) ersPctEl.textContent = bt + '%'; }
       ersEl.classList.toggle('on', !!S.deploy); ersEl.classList.toggle('ot', !!S.otm); ersEl.classList.toggle('low', S.bat < 0.12);
       const lt = S.timing ? fmt(S.lapT) : '0:00.0'; if (lt !== lastLap) { lapEl.textContent = lt; lastLap = lt; }
-      if (deltaEl) {
+      if (deltaEl && performance.now() - deltaAt > 90) { deltaAt = performance.now();
         const dTxt = S.delta != null && S.timing && S.lapT > 1.5 ? (S.delta >= 0 ? '+' : '') + S.delta.toFixed(3) : '';
         if (dTxt !== lastDelta) { lastDelta = dTxt; deltaEl.textContent = dTxt; deltaEl.className = !dTxt ? '' : S.delta <= 0 ? 'fast' : 'slow'; }
       }
@@ -1675,32 +1680,23 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
 
   // speed lines + flash overlay
   function drawFx(dt) {
-    const w = fxCanvas.width, h = fxCanvas.height; fxc.clearRect(0, 0, w, h);
-    const k = clamp((S.speed - 38) / 38) * (mode === 'drive' ? 1 : 0);
-    if (k > 0.02) {
-      const cx = w / 2, cy = h * 0.46, R = Math.hypot(w, h) / 2, n = Math.floor(14 + k * 60);
-      fxc.lineCap = 'round';
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * PI * 2, r0 = R * rnd(0.42, 0.78), len = R * rnd(0.08, 0.3) * (0.4 + k);
-        fxc.strokeStyle = `rgba(243,238,226,${rnd(0.04, 0.16) * k})`; fxc.lineWidth = rnd(1, 2.6) * (w / 1400);
-        fxc.beginPath(); fxc.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); fxc.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len)); fxc.stroke();
-      }
-    }
     flashA = Math.max(0, flashA - dt * 3.2); $('flash').style.opacity = flashA.toFixed(3);
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
   }
 
   // ------------------------------------------------------------------ main loop
   // quality presets: a pixel budget (render resolution scales to fit it) + MSAA samples. Q cycles them.
-  const QUALITY = { ULTRA: { px: 4.8e6, ss: 1.5, samples: 4, bloom: 1.0, shadow: 6144, shx: 50, fx: 1, ff: 105, fk: 1, sharp: 0.2 }, HIGH: { px: 2.6e6, samples: 4, bloom: 1.0, shadow: 4096, shx: 44, fx: 1, ff: 90, fk: 0.8, sharp: 0.2 }, MEDIUM: { px: 1.5e6, samples: 2, bloom: 0.85, shadow: 2048, shx: 36, fx: 0.6, ff: 70, fk: 0.5, sharp: 0.1 }, LOW: { px: 0.85e6, samples: 0, bloom: 0.7, shadow: 1024, shx: 28, fx: 0, ff: 50, fk: 0.3, sharp: 0 } };
+  const QUALITY = { ULTRA: { px: 4.8e6, ao: 1, ss: 1.5, samples: 4, bloom: 1.0, shadow: 6144, shx: 50, fx: 1, ff: 105, fk: 1, sharp: 0.2 }, HIGH: { px: 2.6e6, ao: 1, samples: 4, bloom: 1.0, shadow: 4096, shx: 44, fx: 1, ff: 90, fk: 0.8, sharp: 0.2 }, MEDIUM: { px: 1.5e6, ao: 1, samples: 2, bloom: 0.85, shadow: 2048, shx: 36, fx: 0.6, ff: 70, fk: 0.5, sharp: 0.1 }, LOW: { px: 0.85e6, samples: 0, bloom: 0.7, shadow: 1024, shx: 28, fx: 0, ff: 50, fk: 0.3, sharp: 0 } };
   // phones / tablets: smaller render budget, shadow map and plant density than the desktop MEDIUM / LOW, and ULTRA / HIGH are never offered
   if (LITE) { Object.assign(QUALITY.MEDIUM, { px: 1.1e6, samples: 2, bloom: 0.8, shadow: 2048, shx: 34, fx: 0.5, ff: 52, fk: 0.4, sharp: 0.1 }); Object.assign(QUALITY.LOW, { px: 0.7e6, samples: 0, bloom: 0.6, shadow: 1024, shx: 26, fx: 0, ff: 38, fk: 0.25, sharp: 0 }); }
   const Q_ORDER = LITE >= 2 ? ['LOW'] : LITE ? ['MEDIUM', 'LOW'] : ['ULTRA', 'HIGH', 'MEDIUM', 'LOW'];
-  let qLevel = Q_ORDER[0];   // desktop: the 1.5x supersampled, 6k-shadow, sharpened preset; the auto fallback steps down if the frame rate suffers
+  const Q_ASK = (/[?&]q=(\w+)/.exec(location.search) || [])[1], Q_FIX = Q_ASK && Q_ORDER.includes(Q_ASK.toUpperCase()) ? Q_ASK.toUpperCase() : null;   // ?q=high: this preset and no other
+  let qLevel = Q_FIX || (LITE ? Q_ORDER[0] : 'HIGH');   // the start-up measurement and then AUTOQ (below) move it to what this machine holds
   function resize() {
     const w = window.innerWidth, h = window.innerHeight, q = QUALITY[qLevel];
     const pr = clamp(Math.min(Math.max(window.devicePixelRatio || 1, q.ss || 1), 2, Math.sqrt(q.px / (w * h))), 0.5, 2);   // ULTRA supersamples (1.5x) even on a 1x screen
-    renderer.setPixelRatio(pr); post.setSamples(q.samples);
+    const out = clamp(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((LITE ? 1.6e6 : 5e6) / (w * h))), 0.5, 2);   // the canvas keeps the resolution of the screen; only the 3D scene behind it is drawn larger or smaller
+    renderer.setPixelRatio(out); post.setScale(pr / out); post.setSamples(q.samples); post.setAO(q.ao);
     if (sun.shadow.mapSize.x !== q.shadow || SHX.v !== q.shx) {
       const hy = q.shx * 0.75; SHX.v = q.shx; sun.shadow.mapSize.set(q.shadow, Math.round((q.shadow * 0.75) / 8) * 8);
       Object.assign(sun.shadow.camera, { left: -q.shx, right: q.shx, top: hy, bottom: -hy }); sun.shadow.camera.updateProjectionMatrix();
@@ -1708,11 +1704,11 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     }
     FLORA.setQuality(q.ff, q.fk);
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-    fxCanvas.width = Math.round(w * Math.min(pr, 1.5)); fxCanvas.height = Math.round(h * Math.min(pr, 1.5));
+
   }
   window.addEventListener('resize', resize);
   // sky follows the camera; the composite adds bloom, speed blur and the grade
-  const _sp = new T.Vector3(), _sf = new T.Vector3(), FX = { shaft: 0.15, flare: 0.4, ca: 0.0022, grain: 0.016, grade: LOOK.grade };   // post-FX strengths (tunable at runtime through FR.FX)
+  const _sp = new T.Vector3(), _sf = new T.Vector3(), FX = { shaft: 0.15, flare: 0.4, ca: 0.0022, grain: 0.016, grade: LOOK.grade, ao: 0.85 };   // post-FX strengths (tunable at runtime through FR.FX)
   function renderFrame(t) {
     sky.dome.position.copy(camera.position); sky.update(t); WATER_T.value = t % 1000; FLAG_T.value = t % 1000;
     { const blink = Math.sin(t * 14) > 0 ? 1 : 0.22;
@@ -1723,9 +1719,33 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     const spf = clamp(S.speed / VMAX), q = QUALITY[qLevel];
     _sp.copy(camera.position).addScaledVector(SUN_DIR, 1000).project(camera); camera.getWorldDirection(_sf);
     const boostBlur = S.deploy ? 0.055 : S.boostT > 0.1 ? 0.09 : 0;
-    post.render(scene, camera, { bloom: 0.44 * q.bloom, thr: 2.8, exposure: LOOK.exposure, blur: mode === 'drive' ? Math.max(0, spf - 0.5) * 0.2 + boostBlur : 0, vig: LOOK.vig, time: t, sharp: q.sharp,
+    if (CULL) CULL.begin();
+    post.render(scene, camera, { bloom: 0.44 * q.bloom, thr: 2.8, exposure: LOOK.exposure, blur: mode === 'drive' ? Math.max(0, spf - 0.5) * 0.2 + boostBlur : 0, lines: mode === 'drive' ? clamp((S.speed - 38) / 38) : 0, vig: LOOK.vig, time: t, sharp: q.sharp, ao: FX.ao,
       sun: { x: _sp.x * 0.5 + 0.5, y: _sp.y * 0.5 + 0.5, front: _sf.dot(SUN_DIR) > 0.05 }, shaft: FX.shaft * q.fx * (LOOK.flare == null ? 1 : LOOK.flare), flare: FX.flare * q.fx * (LOOK.flare == null ? 1 : LOOK.flare), ca: (FX.ca + (S.deploy ? 0.0014 : 0)) * (q.fx > 0 ? 1 : 0), grain: FX.grain * (q.fx > 0 ? 1 : 0), grade: FX.grade });
+    if (CULL) CULL.end();
   }
+
+  // Automatic quality. The time the graphics card needs is measured (timer query, where the browser has one). Too slow because of the card: one preset down. Too slow because of the
+  // processor: the picture stays, a smaller one would not be any faster. Plenty of room for a while: one preset up. A preset that had to be left is not tried again, and one picked with Q stays.
+  const AUTOQ = (() => {
+    const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), st = { gpu: 0, hz: 60, ema: 1 / 60, picked: !!Q_FIX, slow: 0, idle: 0, ceil: 0 }; let sum = 0, cnt = 0, q = null, state = 0;   // 0 free, 1 measuring, 2 waiting for the result
+    const need = (from, to) => { const px = (l) => { const w = innerWidth, h = innerHeight, k = QUALITY[l]; return Math.min(k.px, w * h * Math.pow(Math.min(2, Math.max(devicePixelRatio || 1, k.ss || 1)), 2)) * (1 + 0.12 * k.samples); }; return px(to) / px(from); };
+    st.reset = () => { st.ema = 1 / 60; st.slow = st.idle = 0; st.gpu = 0; };
+    st.begin = () => { if (ext && state === 0) { if (!q) q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); state = 1; } };
+    st.end = () => { if (state === 1) { gl.endQuery(ext.TIME_ELAPSED_EXT); state = 2; } };
+    const go = (l, why) => { const down = Q_ORDER.indexOf(l) > Q_ORDER.indexOf(qLevel); if (down) st.ceil = Q_ORDER.indexOf(l); qLevel = l; resize(); st.reset(); if (mode === 'drive') toast('AUTO QUALITY ' + l); st.why = why; };
+    st.tick = (raw) => {
+      if (state === 2 && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { state = 0; if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; st.gpu += (ms - st.gpu) * (st.gpu ? 0.08 : 1); } }
+      if (raw > 0.25 || document.hidden || garageOpen) return;
+      sum += raw; if (++cnt === 12) { const h = 12 / sum; if (h > st.hz * 1.08 && h < 400) st.hz = h; sum = cnt = 0; }   // the best the screen has shown so far: 60, 120, 144 Hz ...
+      const fast = !LITE && st.hz > 80;   // a fast screen: smoothness first, so step down earlier and step up only with room for ~100 pictures a second
+      const i = Q_ORDER.indexOf(qLevel); st.ema += (raw - st.ema) * 0.06; const limit = st.picked ? 0.04 : LITE ? 0.03 : fast ? 0.0145 : 0.0185, card = ext ? st.gpu > st.ema * 1000 * 0.68 : st.ema > 0.027;
+      st.slow = st.ema > limit && card ? st.slow + raw : Math.max(0, st.slow - raw * 2);
+      if (st.slow > 2 && i < Q_ORDER.length - 1 && !Q_FIX) { go(Q_ORDER[i + 1], 'gpu ' + st.gpu.toFixed(1)); return; }
+      const room = ext && !st.picked && i > st.ceil && st.gpu > 0 && st.gpu * need(qLevel, Q_ORDER[i - 1]) * 1.15 < (LITE ? 17 : fast ? 8 : 11.5); st.idle = room ? st.idle + raw : 0; if (st.idle > 5) go(Q_ORDER[i - 1], 'room');
+    };
+    return st;
+  })();
 
   // Gamepad polling (analog left stick steer, RT gas, LT brake, A/RB boost, B handbrake, Y cam, Start pause)
   let gpPrevCam = false, gpPrevPause = false, gpWrote = false;
@@ -1750,16 +1770,12 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     }
   }
 
-  let last = performance.now(), slowFrames = 0, frameEma = 1 / 60, physAcc = 0;
+  let last = performance.now(), physAcc = 0;
   const FIXED_DT = 1 / 120;
   function frame(nowMs) {
     const raw = (nowMs - last) / 1000, dt = Math.min(0.05, Math.max(0.001, raw)); last = nowMs;
     pollGamepad();
-    // auto quality: if the real frame time stays above ~27 ms (under ~37 fps) for a couple of seconds while driving, step the preset down once
-    if (mode === 'drive' && !paused && raw < 0.25 && !document.hidden) {
-      frameEma += (raw - frameEma) * 0.06; slowFrames = frameEma > 0.027 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
-      if (slowFrames > 120 && qLevel !== 'LOW') { qLevel = Q_ORDER[Q_ORDER.indexOf(qLevel) + 1]; resize(); toast('AUTO QUALITY ' + qLevel); slowFrames = 0; frameEma = 1 / 60; }
-    }
+    AUTOQ.tick(raw);
     const stepped = mode === 'drive' && !garageOpen && !paused;
     if (stepped) {
       physAcc = Math.min(physAcc + dt, FIXED_DT * 6);
@@ -1774,13 +1790,13 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     if (world === 'field') { field.update(dt, nowMs / 1000); drawMiniMap(nowMs); }
     updateCamera(dt, nowMs / 1000);
     placeSun();
-    const pxScale = renderer.domElement.height / (2 * Math.tan((camera.fov * PI) / 360));
+    const pxScale = renderer.domElement.height * post.state.scale / (2 * Math.tan((camera.fov * PI) / 360));
     smoke.update(dt, pxScale); sparks.update(dt, pxScale);
     if (WEATHER) WEATHER.update(dt, nowMs / 1000, camera, S, world, RACE && world === 'circuit' ? RACE.ais : null);
-    TREES.update(camera, nowMs / 1000, S, world, SHX.v); FLORA.update(camera, nowMs / 1000, world); VALLEY.update(nowMs / 1000, world); SCN.update(nowMs / 1000);
+    syncDraws(nowMs / 1000, world); FLORA.update(camera, nowMs / 1000, world); VALLEY.update(nowMs / 1000, world); SCN.update(nowMs / 1000);
     { const k = world === 'circuit' ? SCN.tunnelAt(S.hint) : 0; tunK = damp(tunK, k, 6, dt); if (SCN.TUN.length) hemi.intensity = LOOK.hemi[2] * (WEATHER && WEATHER.wet ? 1.55 : 1) * (1 - 0.62 * tunK); }   // under a tunnel roof the sky's light is gone
     if (ASSIST) ASSIST.draw(world === 'circuit' && mode === 'drive' && !garageOpen);
-    renderFrame(nowMs / 1000);
+    AUTOQ.begin(); renderFrame(nowMs / 1000); AUTOQ.end();
     if (mode === 'drive') hud();
     drawFx(dt);
     requestAnimationFrame(frame);
@@ -1845,13 +1861,13 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     voice() { AUD.init(); const v = AUD.cycleVoice(); toast('ENGINE: ' + AUD.voices[v].name); },
     line() { if (ASSIST) toast('RACING LINE ' + (ASSIST.setLine(!ASSIST.lineOn) ? 'ON' : 'OFF')); },
     assist() { if (ASSIST) { ASSIST.setLevel(ASSIST.level + 1); toast('DRIVING AIDS: ' + ASSIST.name()); } },
-    quality() { const ks = Q_ORDER; qLevel = ks[(ks.indexOf(qLevel) + 1) % ks.length]; resize(); toast('QUALITY ' + qLevel); },
+    quality() { const ks = Q_ORDER; qLevel = ks[(ks.indexOf(qLevel) + 1) % ks.length]; AUTOQ.picked = true; AUTOQ.reset(); resize(); toast('QUALITY ' + qLevel); },
     weather() { if (!WEATHER) return; const w = WEATHER.toggle(); toast(w ? 'WEATHER: WET RAIN' : 'WEATHER: DRY'); },
   };
   {
     const css = document.createElement('style');
     css.textContent = `
-    #pauseBtn{position:fixed;right:24px;top:172px;z-index:15;display:none;padding:7px 14px 6px;font:800 14px var(--font);letter-spacing:.18em;color:var(--cream);background:rgba(10,12,16,.76);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.16);border-radius:4px;cursor:pointer;transition:background .15s,border-color .15s}
+    #pauseBtn{position:fixed;right:24px;top:172px;z-index:15;display:none;padding:7px 14px 6px;font:800 14px var(--font);letter-spacing:.18em;color:var(--cream);background:rgba(10,12,16,.84);border:1px solid rgba(255,255,255,.16);border-radius:4px;cursor:pointer;transition:background .15s,border-color .15s}
     #pauseBtn:hover{background:var(--hot);border-color:var(--hot)}
     body.driving #pauseBtn{display:block} body.garage #pauseBtn,body.paused #pauseBtn{display:none}
     #pause{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(5,7,10,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-family:var(--font);font-weight:800;color:var(--cream)}
@@ -1922,10 +1938,10 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
       if (mode === 'drive' && !garageOpen) { step(dt); if (RACE) RACE.update(dt); } else { car.root.position.set(S.x, S.y, S.z); car.root.rotation.y = S.h; }
       if (world === 'field') field.update(dt, performance.now() / 1000);
       updateCamera(dt, 0);
-      const px = renderer.domElement.height / (2 * Math.tan((camera.fov * PI) / 360)); smoke.update(dt, px); sparks.update(dt, px);
+      const px = renderer.domElement.height * post.state.scale / (2 * Math.tan((camera.fov * PI) / 360)); smoke.update(dt, px); sparks.update(dt, px);
     }
     if (RACE) RACE.frameIdle(dt, true);
-    placeSun(); TREES.update(camera, performance.now() / 1000, S, world, SHX.v); FLORA.update(camera, performance.now() / 1000, world); VALLEY.update(performance.now() / 1000, world);
+    placeSun(); syncDraws(performance.now() / 1000, world); FLORA.update(camera, performance.now() / 1000, world); VALLEY.update(performance.now() / 1000, world);
     if (ASSIST) ASSIST.draw(world === 'circuit' && mode === 'drive' && !garageOpen);
     renderFrame(performance.now() / 1000); hud();
   }
@@ -1945,13 +1961,32 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     // warm frames: one render per place that has its own geometry / shadow casters
     await stage(0.88, 'Warming up the track');
     const prevWorld = world, warmAt = (w, x, z) => { world = w; if (field) field.root.visible = w === 'field'; cones.forEach((c) => { c.mesh.visible = c.world === w; }); resetCar(); camYaw = S.h; if (x != null) { S.x = x; S.z = z; S.y = S.gh = S.cy = ground(x, z); } updateCamera(1, 0); updateCamera(1, 0); placeSun(); return w; };
-    const frameAt = (w, force) => { TREES.update(camera, 0, S, w, SHX.v, force || 0); FLORA.update(camera, 0, w); VALLEY.update(0, w); renderFrame(0); };
+    const frameAt = (w, force) => { syncDraws(0, w, force); FLORA.update(camera, 0, w); VALLEY.update(0, w); renderFrame(0); };
     warmAt('circuit'); lap('warmAt'); frameAt('circuit'); lap('frame1'); frameAt('circuit'); lap('frame2');
     const tc = Array.from(TREES.chunks.values()).find((c) => !c.world);   // a tree chunk in the shadow box: compiles the leaf / bark depth programs
     if (tc) { warmAt('circuit', tc.cx, tc.cz); frameAt('circuit', 2); }
     lap('treeChunk');
+    // The driver finishes a shader (and uploads a shape) only at its first real draw. Whatever first came into view during a race stopped the game for up to a second, so everything
+    // there is gets drawn once here: hidden things too, wherever they stand, instanced sets and particle buffers that are still empty with one entry.
+    if (!LITE) {
+      await stage(0.90, 'Warming up the scenery'); warmAt('circuit'); syncDraws(0, 'circuit', 2); const undo = [];
+      scene.traverse((o) => {
+        if (!o.visible) { o.visible = true; undo.push(() => { o.visible = false; }); }
+        if (!o.geometry) return; const g = o.geometry;
+        if (o.frustumCulled) { o.frustumCulled = false; undo.push(() => { o.frustumCulled = true; }); }
+        if (o.isInstancedMesh && o.count === 0 && o.instanceMatrix.count) { o.count = 1; undo.push(() => { o.count = 0; }); }
+        if (g.drawRange.count === 0) { g.drawRange.count = 3; undo.push(() => { g.drawRange.count = 0; }); }
+      });
+      try { renderFrame(0); } finally { undo.reverse().forEach((f) => f()); }
+      lap('everything');
+      // then once round the lap as the player will see it, so the graphics driver has met every corner before the lights go out
+      for (let k = 0; k < 12; k++) { placePlayer(Math.floor(k / 12 * TR.length), 0, false); camYaw = S.h; updateCamera(1, 0); updateCamera(1, 0); placeSun(); frameAt('circuit'); }
+      lap('lap');
+    }
     await stage(0.91, 'Warming up the open field');
     if (field) { warmAt('field'); frameAt('field', 1); }
+    // (uploaded by name first: a picture that only a custom shader uses, like the meadow's mowing pattern, is not in the list above)
+    if (!LITE) { let mb = 0; PAINTED.forEach((t) => renderer.initTexture(t)); PAINTED.forEach((t) => { const c = t.image; mb += c.width * c.height * 4 / 1048576; c.width = c.height = 1; }); PAINTED.clear(); WT.freedMB = Math.round(mb); }
     lap('field');
     // JIT: the real per-step code (physics, tyres, particles, HUD) runs a little before the first lap
     await stage(0.94, 'Warming up the car');
@@ -1959,14 +1994,22 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     lap('drive'); smoke.clear(); sparks.clear(); Object.assign(S, { speed: 0, vf: 0, vl: 0, ax: 0, pitch: 0, roll: 0, lastThr: 0, wheelSpin: 0, brakeLight: 0, kick: 0, kickAmt: 0, shiftT: 0, shiftDur: 0, vy: 0, gLoad: 0, air: false, airT: 0 }); keys.up = keys.down = keys.left = keys.right = keys.hb = keys.boost = 0; world = prevWorld; warmAt(prevWorld); S.hint = START_IDX; AUD.update({ rpm: 3800, thr: 0, sp: 0, slip: 0, shiftT: 0, scrape: 0, menu: true });
     // the frame rate this machine really gets decides the starting preset (a quick measurement: a few frames, GPU-synchronised)
     await stage(0.97, 'Calibrating graphics');
-    const gl = renderer.getContext(), px = new Uint8Array(4), measure = () => { const ts = []; for (let i = 0; i < 7; i++) { const a = performance.now(); renderFrame(i * 0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ts.push(performance.now() - a); } ts.sort((a, b) => a - b); return ts[3]; };
+    // what counts is throughput: the processor prepares the next frame while the graphics card draws this one, so several frames are timed with one wait at the end
+    const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const measure = () => { let best = 1e9; for (let r = 0; r < 3; r++) { sync(); const a = performance.now(); for (let i = 0; i < 5; i++) renderFrame(i * 0.016); sync(); best = Math.min(best, (performance.now() - a) / 5); } return best; };
+    const use = async (l) => { qLevel = l; resize(); renderFrame(0); await tick(); return measure(); };
     for (let i = 0; i < 6; i++) renderFrame(i * 0.016);   // let the GPU clock up before timing
-    let ms = measure(); const first = qLevel;
-    const target = LITE ? 26 : 14.5;   // desktop aims at 60+ fps, phones at ~38
-    while (ms > target && qLevel !== 'LOW') { qLevel = Q_ORDER[Q_ORDER.indexOf(qLevel) + 1]; resize(); renderFrame(0); ms = measure(); await tick(); }
-    lap('calib'); TRACKINFO.calib = { ms: +ms.toFixed(1), preset: qLevel, from: first };
+    let ms = measure(); const first = qLevel, target = LITE ? 24 : 12.5, log = [qLevel + ' ' + ms.toFixed(1)];   // desktop aims at 60+ fps, phones at ~38
+    if (!Q_FIX && ms < target * 0.42 && Q_ORDER.indexOf(qLevel) > 0) { const up = await use(Q_ORDER[0]); log.push(qLevel + ' ' + up.toFixed(1)); if (up < target) ms = up; else ms = await use(first); }
+    else while (!Q_FIX && ms > target && qLevel !== 'LOW') {   // a smaller picture only helps when the graphics card is the slow part: no gain, no step down
+      const was = qLevel, m2 = await use(Q_ORDER[Q_ORDER.indexOf(qLevel) + 1]); log.push(qLevel + ' ' + m2.toFixed(1)); if (m2 > ms * 0.88) { ms = await use(was); break; } ms = m2;
+    }
+    lap('calib'); TRACKINFO.calib = { ms: +ms.toFixed(1), preset: qLevel, from: first, log }; AUTOQ.reset();
     if (qLevel !== first) LOAD.set(0.99, 'Graphics: ' + qLevel);
   }
+  let BATCH = null, CULL = null;
+  // what is in view this frame: trees, tyre stacks, rivals' wheels, the pit crew (call it after the camera and the cars have moved)
+  function syncDraws(t, w, force) { if (CULL && !force) { while (CULL.nCars() < RACE.ais.length) CULL.addCar(RACE.ais[CULL.nCars()].car); CULL.update(camera, S, SHX.v); } TREES.update(camera, t, S, w, SHX.v, force || 0); if (BATCH) BATCH.update(camera); if (RACE) RACE.wheels.update(camera, S, SHX.v); if (PITSTOP) PITSTOP.drawCrew(camera); }
   async function boot() {
     await stage(0.58, 'Painting the livery');
     const gar = window.FRGarage.preload();                    // saved set-up + livery are applied before the car is built: one paint, no repaint
@@ -1981,7 +2024,9 @@ float mfbm(vec2 p){ return 0.5 * mn(p) + 0.3 * mn(p * 2.13 + 7.0) + 0.2 * mn(p *
     layGroove(RACE.LD, ASSIST.P);
     { const tag = $('asstTag'), upd = () => { tag.textContent = ASSIST.level ? 'AIDS · ' + ASSIST.name() : ''; if (window.FRPause) window.FRPause.sync(); if (RACE) RACE.refreshSetup(); }; ASSIST.onChange = upd; upd(); }
     window.FRGarage.init({ car, audio: AUD, calc: calcStats, applyStats, setView: (v) => { gView = v; }, close: () => setGarage(false), drag: (d) => { gView = 'free'; gAng += d; }, toast }); resetCar(); camYaw = S.h; car.root.position.set(S.x, 0, S.z); car.root.rotation.y = S.h;
-    window.FR = { RACE: () => RACE, placePlayer, setStepHook: (f) => { STEPHOOK = f; }, CIR, BRIDGE: () => BRIDGE, BANKINFO, bankOff, VALLEY, FLORA, FX, sun, SHX, TREES, PITSTOP: () => PITSTOP, PIT, ground, Gs, Gh, cones, setWorld, ensureField, getWorld: () => world, setGarage, applyStats, calcStats, TU, S, car, keys, scene, camera, renderer, startDrive, AUD, advance, resetCar, TRACKINFO, TR, trackQuery, post, renderFrame, QUALITY, THREE: T, ASSIST: () => ASSIST };
+    window.FR = { RACE: () => RACE, placePlayer, setStepHook: (f) => { STEPHOOK = f; }, CIR, BRIDGE: () => BRIDGE, BANKINFO, bankOff, VALLEY, FLORA, FX, sun, SHX, TREES, PITSTOP: () => PITSTOP, PIT, ground, Gs, Gh, cones, setWorld, ensureField, getWorld: () => world, setGarage, applyStats, calcStats, TU, S, car, keys, scene, camera, renderer, startDrive, AUD, advance, resetCar, TRACKINFO, TR, trackQuery, post, renderFrame, QUALITY, setQuality: (l) => { if (QUALITY[l]) { qLevel = l; AUTOQ.picked = true; AUTOQ.reset(); resize(); } return qLevel; }, AUTOQ, THREE: T, ASSIST: () => ASSIST };
+    { const w0 = performance.now(); BATCH = window.FRBatch({ T, scene, LITE, skip: [car.root, sky.dome, field && field.root].concat(RACE.ais.map((a) => a.car.root), W.carList.map((k) => k.root)) }); TRACKINFO.batch = Object.assign({ ms: Math.round(performance.now() - w0) }, BATCH.info);
+      CULL = window.FRCull({ T, scene, renderer }); CULL.addScenery(BATCH.parts); TREES.chunks.forEach((ch) => CULL.addChunk(ch, 40 + 7, ch.y0 - 1, ch.top + 1.5, true)); FLORA.chunks.forEach((ch) => CULL.addChunk(ch, ch.half, ch.y0 - 0.5, ch.y1 + 1.6, false)); FR.CULL = CULL; }   // one draw per material instead of one per post, step and sign
     post.warm(scene, camera);   // start compiling the world's shaders now: with error checks off the driver links them in parallel while the open field is built below
     if (!LITE) { await stage(0.68, 'Building the open field'); ensureField(); }   // phones: built on the first visit (setWorld)
     await stage(0.72, 'Tuning the engine'); try { await AUD.prepare(); } catch (e) { /* the synth still starts on the first key press */ }

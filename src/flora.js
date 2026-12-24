@@ -66,13 +66,13 @@ window.FRFlora = function (c) {
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('aH', new T.Float32BufferAttribute(hh, 1)); g.setIndex(idx); return g;
   }
-  const GEO = { tuft: cardGeo(0.62, 0.46, 0, 0, 1), flowers: [0, 1, 2, 3].map((v) => cardGeo(0.5, 0.5, (v % 2) * 0.5, Math.floor(v / 2) * 0.5, 0.5)) };
+  const GEO = { tuft: cardGeo(0.62, 0.46, 0, 0, 1), flower: cardGeo(0.5, 0.5, 0, 0, 0.5) };   // the four flower colours share one mesh: aOff picks the quarter of the atlas
 
   // ---- materials (one per texture, shared by all chunks)
   function patch(mat, flower) {
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = TIME; sh.uniforms.uFar = FAR; sh.uniforms.uSunW = SUNW;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uFar; attribute float aH; varying float vH; varying vec3 vWPos;')
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>' + (flower ? '\n  vUv += aOff;' : '')).replace('#include <common>', `#include <common>\nuniform float uTime, uFar; attribute float aH; ${flower ? 'attribute vec2 aOff;' : ''} varying float vH; varying vec3 vWPos;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vec3 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float dd = distance(ip, cameraPosition);
           float fade = 1.0 - smoothstep(uFar * 0.66, uFar, dd), h01 = aH;
@@ -108,15 +108,16 @@ window.FRFlora = function (c) {
   function plant(items) {
     const buckets = new Map();
     for (let n = 0; n < items.length; n += 7) {
-      const x = items[n], z = items[n + 1], key = Math.floor(x / CH) * 4096 + Math.floor(z / CH); let b = buckets.get(key); if (!b) buckets.set(key, (b = { cx: (Math.floor(x / CH) + 0.5) * CH, cz: (Math.floor(z / CH) + 0.5) * CH, lists: [[], [], [], [], []] }));
-      b.lists[items[n + 6] + 1].push(n);
+      const x = items[n], z = items[n + 1], key = Math.floor(x / CH) * 4096 + Math.floor(z / CH); let b = buckets.get(key); if (!b) buckets.set(key, (b = { cx: (Math.floor(x / CH) + 0.5) * CH, cz: (Math.floor(z / CH) + 0.5) * CH, lists: [[], []] }));
+      b.lists[items[n + 6] < 0 ? 0 : 1].push(n);
     }
     buckets.forEach((b) => {
       const group = new T.Group(), meshes = []; let ymin = 1e9, ymax = -1e9;
       b.lists.forEach((list, kind) => {
         if (!list.length) return;
         for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = list[i]; list[i] = list[j]; list[j] = t; }   // shuffled: drawing the first k of them is a uniform thinning
-        const m = new T.InstancedMesh(kind === 0 ? GEO.tuft : GEO.flowers[kind - 1], kind === 0 ? MAT.tuft : MAT.flower, list.length);
+        let geo = GEO.tuft; if (kind) { geo = new T.BufferGeometry(); Object.keys(GEO.flower.attributes).forEach((k) => geo.setAttribute(k, GEO.flower.attributes[k])); geo.setIndex(GEO.flower.index); const off = new Float32Array(list.length * 2); list.forEach((n, i) => { const v = items[n + 6]; off[i * 2] = (v % 2) * 0.5; off[i * 2 + 1] = Math.floor(v / 2) * 0.5; }); geo.setAttribute('aOff', new T.InstancedBufferAttribute(off, 2)); }
+        const m = new T.InstancedMesh(geo, kind === 0 ? MAT.tuft : MAT.flower, list.length);
         list.forEach((n, i) => {
           const x = items[n], z = items[n + 1], y = heightAt(x, z) - 0.2 - 0.02, s = items[n + 2];   // the landscape mesh sits 0.18 m under ground()
           if (y < ymin) ymin = y; if (y > ymax) ymax = y;
@@ -125,7 +126,7 @@ window.FRFlora = function (c) {
         });
         m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.userData.n = list.length; m.userData.flower = kind > 0; group.add(m); meshes.push(m); total += list.length;
       });
-      scene.add(group); chunks.set(b.cx * 8192 + b.cz, { group, meshes, cx: b.cx, cz: b.cz, cy: (ymin + ymax) / 2 + 0.3, rad: CH * 0.72 + 3 });
+      group.userData.dyn = true; meshes.forEach((m) => { m.matrixAutoUpdate = false; }); scene.add(group); chunks.set(b.cx * 8192 + b.cz, { group, meshes, cx: b.cx, cz: b.cz, cy: (ymin + ymax) / 2 + 0.3, y0: ymin, y1: ymax, half: CH / 2 + 1, rad: CH * 0.72 + 3 });
     });
   }
 
@@ -136,7 +137,7 @@ window.FRFlora = function (c) {
     const far = FAR.value;
     chunks.forEach((ch) => {
       const d = Math.hypot(ch.cx - camera.position.x, ch.cz - camera.position.z); sph.center.set(ch.cx, ch.cy, ch.cz); sph.radius = ch.rad;
-      const vis = (!world || world === 'circuit') && d < far + ch.rad && (d < ch.rad + 6 || frustum.intersectsSphere(sph)); ch.group.visible = vis; if (!vis) return;
+      const vis = (!world || world === 'circuit') && d < far + ch.rad && !ch.occ && (d < ch.rad + 6 || frustum.intersectsSphere(sph)); ch.group.visible = vis; if (!vis) return;
       stats.chunks++;
       const dn = Math.max(0, d - ch.rad * 0.6), k = (1 - 0.65 * Math.min(1, Math.max(0, (dn - 30) / Math.max(1, far - 30)))) * densityK;
       ch.meshes.forEach((m) => { m.count = Math.max(0, Math.min(m.userData.n, Math.ceil(m.userData.n * (m.userData.flower ? Math.min(1, k * 1.1) : k)))); stats.instances += m.count; });

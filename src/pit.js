@@ -94,17 +94,23 @@
     const setLight = (green) => { lampR.color.copy(green ? redOff : redOn); lampG.color.copy(green ? grnOn : grnOff); };
 
     // ---------------------------------------------------------------- the crew: 4 wheel guns, 4 tyre handlers, 2 jack men, a front-wing man, the lollipop
-    const suit = new T.MeshStandardMaterial({ color: 0x16181d, roughness: 0.7 }), suit2 = new T.MeshStandardMaterial({ color: 0xE10600, roughness: 0.6 }), skin = new T.MeshStandardMaterial({ color: 0xc89a78, roughness: 0.8 });
-    const helmets = [0xF3EEE2, 0xFFD23F, 0xE10600, 0xE8501A].map((h) => new T.MeshPhysicalMaterial({ color: h, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 })), visorM = new T.MeshStandardMaterial({ color: 0x0b0d0e, roughness: 0.15, metalness: 0.6 });
     const gunM = new T.MeshStandardMaterial({ color: 0xd0301a, roughness: 0.35, metalness: 0.5 }), steel = new T.MeshStandardMaterial({ color: 0x9aa0a0, roughness: 0.3, metalness: 0.85 });
-    const torsoG = new T.CapsuleGeometry(0.165, 0.5, 4, 12), legG = new T.CapsuleGeometry(0.075, 0.5, 3, 8), armG = new T.CapsuleGeometry(0.052, 0.42, 3, 8), headG = new T.SphereGeometry(0.155, 20, 16), visG = new T.SphereGeometry(0.12, 14, 10), handG = new T.SphereGeometry(0.06, 10, 8);
+    // twelve men, four draws: bodies, heads, legs and arms are each one instanced mesh; the groups below only carry the pose
+    const bake = (list) => { const pos = [], nor = [], col = [], idx = []; let vb = 0; const C = new T.Color(); list.forEach(([g, c, y, x, sc]) => { if (sc) g.scale(sc[0], sc[1], sc[2]); g.translate(x || 0, y || 0, 0); C.set(c); const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(C.r, C.g, C.b); } for (let i = 0; i < g.index.count; i++) idx.push(vb + g.index.getX(i)); vb += p.count; });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g; };
+    const SUIT = 0x16181d, cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), shell = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 }), HELM = [0xF3EEE2, 0xFFD23F, 0xE10600, 0xE8501A];
+    const people = [];
+    const rows = [[bake([[new T.CapsuleGeometry(0.165, 0.5, 4, 12), SUIT, 1.12], [new T.CapsuleGeometry(0.15, 0.08, 3, 12), SUIT, 0.72], [new T.CylinderGeometry(0.17, 0.17, 0.07, 14, 1, true), 0xE10600, 1.0]]), cloth, 1], [bake([[new T.SphereGeometry(0.155, 20, 16), 0xffffff, 1.7], [new T.SphereGeometry(0.12, 14, 10), 0x0b0d0e, 1.72, 0.09, [0.8, 0.55, 1.1]]]), shell, 1],
+      [bake([[new T.CapsuleGeometry(0.075, 0.5, 3, 8), SUIT, -0.3]]), cloth, 2], [bake([[new T.CapsuleGeometry(0.052, 0.42, 3, 8), SUIT, -0.25], [new T.SphereGeometry(0.06, 10, 8), 0xc89a78, -0.5]]), cloth, 2]]
+      .map(([g, m, k]) => { const im = new T.InstancedMesh(g, m, 12 * k); im.instanceMatrix.setUsage(T.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = true; im.userData.dyn = true; root.add(im); return im; });
     function makeMech(h) {
-      const g = new T.Group(), torso = new T.Mesh(torsoG, suit); torso.position.y = 1.12; torso.castShadow = true; g.add(torso);
-      const band = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.07, 14, 1, true), suit2); band.position.y = 1.0; g.add(band);
-      const legs = [-1, 1].map((s) => { const piv = new T.Group(); piv.position.set(0, 0.62, s * 0.085); const l = new T.Mesh(legG, suit); l.position.y = -0.3; l.castShadow = true; piv.add(l); g.add(piv); return piv; });
-      const head = new T.Mesh(headG, helmets[h % helmets.length]); head.position.y = 1.7; head.castShadow = true; g.add(head); const vis = new T.Mesh(visG, visorM); vis.position.set(0.09, 1.72, 0); vis.scale.set(0.8, 0.55, 1.1); g.add(vis);
-      const arms = [-1, 1].map((s) => { const piv = new T.Group(); piv.position.set(0, 1.38, s * 0.23); const a = new T.Mesh(armG, suit); a.position.y = -0.25; a.castShadow = true; piv.add(a); const hand = new T.Mesh(handG, skin); hand.position.y = -0.5; piv.add(hand); g.add(piv); return piv; });
-      return { g, legs, arms, phase: rnd(0, PI * 2) };
+      const g = new T.Group(), piv = (y, z) => { const p = new T.Group(); p.position.set(0, y, z); g.add(p); return p; }, legs = [-1, 1].map((s) => piv(0.62, s * 0.085)), arms = [-1, 1].map((s) => piv(1.38, s * 0.23)), m = { g, legs, arms, phase: rnd(0, PI * 2) };
+      rows[1].setColorAt(people.length, new T.Color(HELM[h % HELM.length])); people.push(m); return m;
+    }
+    function drawCrew(cam) {   // once per frame; nothing to do while the pits are out of sight
+      const p = worldAt(0, 0), on = root.visible && Math.hypot(cam.position.x - p.x, cam.position.z - p.z) < 260; rows.forEach((r) => { r.visible = on; }); if (!on) return;
+      people.forEach((m, i) => { m.g.updateMatrixWorld(); rows[0].setMatrixAt(i, m.g.matrixWorld); rows[1].setMatrixAt(i, m.g.matrixWorld); for (let k = 0; k < 2; k++) { rows[2].setMatrixAt(i * 2 + k, m.legs[k].matrixWorld); rows[3].setMatrixAt(i * 2 + k, m.arms[k].matrixWorld); } });
+      rows.forEach((r) => { r.instanceMatrix.needsUpdate = true; });
     }
     const tyreProp = (col) => {
       const g = new T.Group(), ty = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 0.42, 24), new T.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.75 })); ty.rotation.x = PI / 2; g.add(ty);   // axis along local z = the car's lateral axis
@@ -204,7 +210,8 @@
     function cam() { const p = worldAt(-0.2, 0.2), c0 = worldAt(8.4, -3.0); return { pos: { x: c0.x, y: BH + 1.75, z: c0.z }, look: { x: p.x, y: BH + 0.8, z: p.z }, fov: 56 }; }
     function reset() { st.state = 'idle'; st.t = 0; st.lift = 0; st.go = false; st.cooldown = 0; out.hold = false; out.lift = 0; out.active = false; out.over = false; setLight(true); jacks.forEach((j) => { j.visible = false; }); lolli.visible = false;
       oldTy.concat(newTy).forEach((m) => { m.visible = false; }); guns.forEach((g) => { g.visible = false; }); const car = getCar(); if (car) car.wheels.forEach((w) => { w.pivot.visible = true; }); crew.forEach((o) => { o.pos.f = o.st.f; o.pos.l = o.st.l; }); setCrew(0.001, 'idle'); }
+    [...crew.map((o) => o.m.g), ...guns, ...oldTy, ...newTy, ...jacks, lolli].forEach((g) => { g.userData.dyn = true; });   // these move: src/batch.js leaves them alone
     setLight(true); setCrew(1, 'idle');
-    return { update, cam, reset, st, crew, setLight, root, BOX_POS: worldAt(0, 0), HDG, LANE_C, laneIn, laneOut };
+    return { update, drawCrew, cam, reset, st, crew, setLight, root, BOX_POS: worldAt(0, 0), HDG, LANE_C, laneIn, laneOut };
   };
 })();

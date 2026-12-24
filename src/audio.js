@@ -148,15 +148,18 @@ window.FRAudio = function (U) {
       R.ready = true;
     } catch (e) { R.error = String(e && e.message || e); }   // no files / no network: the synth carries on alone
   }
+  // Setting a sound parameter is slow (each call crosses to the audio thread and joins a queue there): it is sent only when the target really moved (0.2%, far below what can be heard).
+  function to(p, v, t, tc) { const o = p._v; if (o !== undefined && Math.abs(v - o) <= Math.abs(o) * 0.002 + 1e-6 && (v !== 0 || o === 0)) return; p._v = v; p.setTargetAtTime(v, t, tc); }
+  let updAt = 0, trafAt = 0;   // the physics steps 120 times a second and several steps share one picture: once per picture is enough
   function realUpdate(s, t, thr, duck) {
     const R = E.real; if (!R.ready) return; const rpm = s.rpm, L = LOOPS[0];
     if (L && L.g && L.src) {
-      L.g.gain.setTargetAtTime(1, t, 0.04);
-      L.src.playbackRate.setTargetAtTime(clamp(rpm / L.R, 0.30, 1.46), t, 0.025);
+      to(L.g.gain, 1, t, 0.04);
+      to(L.src.playbackRate, clamp(rpm / L.R, 0.30, 1.46), t, 0.025);
     }
     const rpmBody = 0.45 + 0.55 * clamp((rpm - 3200) / 11000);
-    R.g.gain.setTargetAtTime(RBASE * LEVELS[lvl] * (0.28 + 0.72 * thr) * rpmBody * duck * (s.menu ? 0.38 : 1), t, 0.055);
-    R.lp.frequency.setTargetAtTime(1500 + 8300 * (0.18 + 0.82 * thr), t, 0.075);
+    to(R.g.gain, RBASE * LEVELS[lvl] * (0.28 + 0.72 * thr) * rpmBody * duck * (s.menu ? 0.38 : 1), t, 0.055);
+    to(R.lp.frequency, 1500 + 8300 * (0.18 + 0.82 * thr), t, 0.075);
   }
   // loading-screen step: build the whole synth graph and decode the real engine loops while the context is suspended, so dropping in costs only a resume()
   async function prepare() {
@@ -177,48 +180,48 @@ window.FRAudio = function (U) {
     demoRev() { init(); demo = { t0: now(), dur: 6.5 }; },   // a scripted rev for the garage (audible only when the sound is on)
     volume(delta) { vol = clamp(Math.round((vol + delta) * 20) / 20, 0, 1); store.set('fr.vol', String(vol)); if (muted && delta > 0 && !forced) { muted = false; store.set('fr.muted', '0'); } setOut(); return vol; },
     traffic(list) {   // [{ rpm, gain (0..1 after distance), pan (-1..1), doppler (pitch factor) }] for the nearest rival cars (kept subtle so they never mask the player engine)
-      if (!ctx || !E.tr) return; const t = now();
+      if (!ctx || !E.tr) return; const ms = performance.now(); if (list && list.length && ms - trafAt < 15) return; trafAt = ms; const t = now();
       E.tr.forEach((v, i) => { const c = list && list[i]; const g = c ? clamp(c.gain) : 0, f = c ? (c.rpm / 20) * (c.doppler || 1) : 200;
-        v.g.gain.setTargetAtTime(g * 0.038, t, 0.08); v.o.frequency.setTargetAtTime(f, t, 0.03); v.o2.frequency.setTargetAtTime(f * 2.003, t, 0.03); v.lp.frequency.setTargetAtTime(500 + 1900 * g, t, 0.1); v.pn.pan.setTargetAtTime(c ? clamp(c.pan, -1, 1) * 0.8 : 0, t, 0.08); });
+        to(v.g.gain, g * 0.038, t, 0.08); to(v.o.frequency, f, t, 0.03); to(v.o2.frequency, f * 2.003, t, 0.03); to(v.lp.frequency, 500 + 1900 * g, t, 0.1); to(v.pn.pan, c ? clamp(c.pan, -1, 1) * 0.8 : 0, t, 0.08); });
     },
     update(s) {
-      if (!ctx) return; if (demo) { const k = (now() - demo.t0) / demo.dur; if (k >= 1) demo = null; else s = Object.assign({}, s, demoState(k), { menu: false, sp: 0.6, shiftT: 0, slip: 0, scrape: 0 }); }
+      if (!ctx) return; const ms = performance.now(); if (ms - updAt < 7) return; updAt = ms; if (demo) { const k = (now() - demo.t0) / demo.dur; if (k >= 1) demo = null; else s = Object.assign({}, s, demoState(k), { menu: false, sp: 0.6, shiftT: 0, slip: 0, scrape: 0 }); }
       const t = now(), dtA = clamp(t - lastT, 0, 0.1), fire = s.rpm / 20, thr = s.thr, sp = s.sp, duck = s.shiftT > 0 ? 0.38 : 1, onboard = s.cam === 1 ? 1 : 0; lastT = t;
       // Single unified F1 engine: when the real F1 recording is loaded, mute the synth engine completely (zero double-engine layering).
       const useReal = !!E.real.ready;
-      E.main.frequency.setTargetAtTime(fire, t, 0.022); E.bark.frequency.setTargetAtTime(fire * 2.004, t, 0.022); E.sub.frequency.setTargetAtTime(fire * 0.5, t, 0.028);
-      E.whineGain.gain.setTargetAtTime(0, t, 0.05);
-      E.g.gain.setTargetAtTime(useReal ? 0 : (0.085 + 0.115 * thr) * duck * (s.menu ? 0.45 : 1), t, 0.06);
-      E.lp.frequency.setTargetAtTime(900 + s.rpm * 0.27 * (0.45 + 0.55 * thr) + thr * (onboard ? 3100 : 2600), t, 0.09);
-      E.ng.gain.setTargetAtTime(useReal ? 0 : (0.003 + sp * 0.008 + thr * 0.007) * (onboard ? 1.25 : 1), t, 0.08); E.nb.frequency.setTargetAtTime(750 + s.rpm * 0.11, t, 0.08);
-      E.tg.gain.setTargetAtTime(s.slip * 0.082, t, 0.045); E.tb.frequency.setTargetAtTime(1500 + s.slip * 420 + sp * 520, t, 0.06);
+      to(E.main.frequency, fire, t, 0.022); to(E.bark.frequency, fire * 2.004, t, 0.022); to(E.sub.frequency, fire * 0.5, t, 0.028);
+      to(E.whineGain.gain, 0, t, 0.05);
+      to(E.g.gain, useReal ? 0 : (0.085 + 0.115 * thr) * duck * (s.menu ? 0.45 : 1), t, 0.06);
+      to(E.lp.frequency, 900 + s.rpm * 0.27 * (0.45 + 0.55 * thr) + thr * (onboard ? 3100 : 2600), t, 0.09);
+      to(E.ng.gain, useReal ? 0 : (0.003 + sp * 0.008 + thr * 0.007) * (onboard ? 1.25 : 1), t, 0.08); to(E.nb.frequency, 750 + s.rpm * 0.11, t, 0.08);
+      to(E.tg.gain, s.slip * 0.082, t, 0.045); to(E.tb.frequency, 1500 + s.slip * 420 + sp * 520, t, 0.06);
       // wind rush + slipstream aerodynamic buffeting
       const draft = s.draft || 0;
-      E.wg.gain.setTargetAtTime((Math.pow(sp, 1.5) * 0.068 + draft * sp * 0.04) * (s.menu ? 0 : 1), t, 0.12);
-      E.wl.frequency.setTargetAtTime(260 + sp * 640 + draft * 260, t, 0.12);
+      to(E.wg.gain, (Math.pow(sp, 1.5) * 0.068 + draft * sp * 0.04) * (s.menu ? 0 : 1), t, 0.12);
+      to(E.wl.frequency, 260 + sp * 640 + draft * 260, t, 0.12);
       // grass vs gravel trap rumble
       const grv = s.gravel ? 1 : 0;
-      E.gg.gain.setTargetAtTime((s.grass ? 1 : 0) * clamp(sp * 1.5) * (grv ? 0.16 : 0.11), t, 0.07);
-      E.grvG.gain.setTargetAtTime(grv * clamp(sp * 1.6) * 0.13, t, 0.05);
+      to(E.gg.gain, (s.grass ? 1 : 0) * clamp(sp * 1.5) * (grv ? 0.16 : 0.11), t, 0.07);
+      to(E.grvG.gain, grv * clamp(sp * 1.6) * 0.13, t, 0.05);
       if (grv && sp > 0.12 && !s.menu) {
         gravelAcc += dtA * 22 * clamp(sp * 2);
         while (gravelAcc >= 1) { gravelAcc -= 1; burst(rnd(1600, 3800), rnd(500, 1100), rnd(0.025, 0.055), rnd(0.025, 0.055), 'bandpass', 2.4, 0.15); }
       } else gravelAcc = 0;
-      E.sg.gain.setTargetAtTime(s.scrape * 0.08, t, 0.04);
+      to(E.sg.gain, s.scrape * 0.08, t, 0.04);
       // rain ambience + wet tyre spray hiss
       const isWet = s.wet ? 1 : 0;
-      E.rainG.gain.setTargetAtTime(isWet * (s.menu ? 0.015 : 0.032), t, 0.25);
-      E.wetG.gain.setTargetAtTime(isWet * (s.menu ? 0 : 1) * clamp(sp * 1.4) * 0.068, t, 0.1);
-      E.wetBp.frequency.setTargetAtTime(1100 + sp * 1700, t, 0.12);
+      to(E.rainG.gain, isWet * (s.menu ? 0.015 : 0.032), t, 0.25);
+      to(E.wetG.gain, isWet * (s.menu ? 0 : 1) * clamp(sp * 1.4) * 0.068, t, 0.1);
+      to(E.wetBp.frequency, 1100 + sp * 1700, t, 0.12);
       // Keep secondary continuous pitch oscillators muted so only 1 clean Formula 1 engine sound plays
-      E.turboG.gain.setTargetAtTime(0, t, 0.05);
-      E.turboAirG.gain.setTargetAtTime(0, t, 0.05);
-      E.gearG.gain.setTargetAtTime(0, t, 0.05);
-      E.ersG.gain.setTargetAtTime(0, t, 0.05);
+      to(E.turboG.gain, 0, t, 0.05);
+      to(E.turboAirG.gain, 0, t, 0.05);
+      to(E.gearG.gain, 0, t, 0.05);
+      to(E.ersG.gain, 0, t, 0.05);
       // formants open with the throttle
-      [0.34, 0.22, 0.12].forEach((b, i) => E.fm[i].gain.setTargetAtTime(b * (0.35 + 0.65 * thr) * (s.menu ? 0.6 : 1), t, 0.1));
+      [0.34, 0.22, 0.12].forEach((b, i) => to(E.fm[i].gain, b * (0.35 + 0.65 * thr) * (s.menu ? 0.6 : 1), t, 0.1));
       // rev limiter: the notch flutter bites in near the top of the range
-      const lim = s.rpm > 14500 && thr > 0.5; E.flut.gain.setTargetAtTime(lim ? 0.85 : 1, t, 0.02); E.fa.gain.setTargetAtTime(lim ? 0.15 : 0, t, 0.02);
+      const lim = s.rpm > 14500 && thr > 0.5; to(E.flut.gain, lim ? 0.85 : 1, t, 0.02); to(E.fa.gain, lim ? 0.15 : 0, t, 0.02);
       // overrun burble: lifting off at high revs, the exhaust crackles
       if (!s.menu && thr < 0.2 && s.rpm > 8500 && sp > 0.25) {
         burbleAcc += dtA * 14 * clamp((s.rpm - 8500) / 5000);
@@ -226,11 +229,11 @@ window.FRAudio = function (U) {
       } else burbleAcc = 0;
       // kerbs (stripes are 2.6 m long, so the pulse rate is speed / 2.6) and crowd
       const spd = s.spd || 0, kk = (s.kerb || 0) * clamp(spd / 25);
-      E.ko.frequency.setTargetAtTime(clamp(spd / 2.6, 5, 32), t, 0.04); E.kg.gain.setTargetAtTime(kk * 0.125, t, 0.035); E.kng.gain.setTargetAtTime(kk * 0.1, t, 0.035);
-      E.cg.gain.setTargetAtTime((s.menu ? 0 : 1) * (s.crowd || 0) * 0.048, t, 0.35);
+      to(E.ko.frequency, clamp(spd / 2.6, 5, 32), t, 0.04); to(E.kg.gain, kk * 0.125, t, 0.035); to(E.kng.gain, kk * 0.1, t, 0.035);
+      to(E.cg.gain, (s.menu ? 0 : 1) * (s.crowd || 0) * 0.048, t, 0.35);
       // squeal whistle (FM pair), only once the tyres really let go
-      const sf = 900 + sp * 600 + s.slip * 250; E.sq.forEach((v) => { v.c.frequency.setTargetAtTime(sf * v.r, t, 0.05); v.m.frequency.setTargetAtTime(sf * v.r * 0.5, t, 0.05); });
-      E.sqg.gain.setTargetAtTime(clamp((s.slip - 0.26) / 0.5) * 0.055, t, 0.045);
+      const sf = 900 + sp * 600 + s.slip * 250; E.sq.forEach((v) => { to(v.c.frequency, sf * v.r, t, 0.05); to(v.m.frequency, sf * v.r * 0.5, t, 0.05); });
+      to(E.sqg.gain, clamp((s.slip - 0.26) / 0.5) * 0.055, t, 0.045);
       realUpdate(s, t, thr, duck);
     },
     coin() { tone(988, 988, 0.08, 0.05, 'sine', 0.3); setTimeout(() => { if (!held && !muted) tone(1319, 1319, 0.16, 0.05, 'sine', 0.35); }, 70); },
